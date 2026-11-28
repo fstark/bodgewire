@@ -41,7 +41,8 @@ constexpr float kStubGap = 4;  // between the line and the number
 constexpr ImU32 kSymbol = IM_COL32(138, 79, 216, 255);
 constexpr ImU32 kPowerLine = IM_COL32(128, 122, 112, 255);
 constexpr ImVec4 kAloneText{0.66f, 0.64f, 0.58f, 1.0f};       // a pin that goes nowhere: faint
-constexpr ImU32 kGroupTint = IM_COL32(236, 226, 250, 255);    // what a hovered pin works with
+constexpr ImU32 kGroupTint = IM_COL32(236, 226, 250, 255);    // the hovered pin's value (P8n)
+constexpr ImU32 kPaper = IM_COL32(246, 242, 228, 255);        // a lit symbol's arrows
 constexpr ImU32 kHoveredTint = IM_COL32(220, 202, 246, 255);  // the hovered pin
 
 // A chip's Datasheet and its names (P8m: a pin's tooltip finds its Pins bullet by a group's name).
@@ -56,12 +57,14 @@ struct PinRow {
     bool power = false;
     PinLook look;
     bool alone = false;  // its Net reaches no other pad: it goes nowhere
-    ImU32 tint = 0;      // the hovered pin's group (P8j), 0 none
+    ImU32 tint = 0;      // the hovered pin's Pin Group (P8n), 0 none
+    bool lit = false;    // in the hovered pin's Units: its symbol in reverse video (P8n)
 };
 
-// The pads a hovered pin works with (WorksWith) and the hovered one, for the rows' tints.
+// The hovered pad, its Pin Group's pads (GroupOfPin: the rows' tint) and the pads it works with
+// (WorksWith: the symbols lit), P8n.
 struct Group {
-    std::vector<std::size_t> pads;
+    std::vector<std::size_t> value, unit;
     std::optional<std::size_t> hovered;
 };
 
@@ -77,11 +80,11 @@ PinRow Row(const BoardScene& scene, std::size_t component, std::size_t number,
         row.power = scene.powerPin(component, *row.pad);
         row.look = LookOf(row.name, scene.pinKinds(component)[*row.pad], scene.chip(component));
         row.alone = scene.alone(component, *row.pad);
-        if (group.hovered == row.pad) {
-            row.tint = kHoveredTint;
-        } else if (std::ranges::find(group.pads, *row.pad) != group.pads.end()) {
-            row.tint = kGroupTint;
-        }
+        const auto in = [&](const std::vector<std::size_t>& pads) {
+            return std::ranges::find(pads, *row.pad) != pads.end();
+        };
+        row.tint = group.hovered == row.pad ? kHoveredTint : in(group.value) ? kGroupTint : 0;
+        row.lit = in(group.unit);
     }
     if (row.name.empty()) {
         row.name = "-";
@@ -92,9 +95,10 @@ PinRow Row(const BoardScene& scene, std::size_t component, std::size_t number,
 // A pin's line from the body's edge `edge` outwards (`side` -1 left, +1 right) at `y`, its
 // symbol on it (P8j): an arrow into the body (in), out of it (out, hollow for open collector),
 // both; a bubble at the body (active low); a pulse over it (a clock); dashed when it goes
-// nowhere; plain grey for power; nothing for NC.
+// nowhere; plain grey for power; nothing for NC. `lit` (P8n: a pin of the hovered pin's Units):
+// in reverse video, the arrows in paper on a disc as wide as the symbol.
 void DrawPinSymbol(ImDrawList& list, float edge, float y, float side, const PinLook& look,
-                   bool alone) {
+                   bool alone, bool lit = false) {
     if (look.mark == PinMark::NoConnect) {
         return;
     }
@@ -114,15 +118,21 @@ void DrawPinSymbol(ImDrawList& list, float edge, float y, float side, const PinL
     } else {
         list.AddLine({inner, y}, {outer, y}, kSymbol, 1.5f);
     }
+    const float centre = edge + side * kStub / 2;
+    const ImU32 ink = lit ? kPaper : kSymbol;
+    if (lit) {
+        list.AddCircleFilled({centre, y}, kStub / 2, kSymbol);
+    }
     // An arrowhead at `tip` pointing `dir` (+1 right, -1 left).
     const auto head = [&](float tip, float dir, bool hollow) {
         const ImVec2 a{tip, y}, b{tip - dir * kHead * 1.2f, y - kHead},
             c{tip - dir * kHead * 1.2f, y + kHead};
         if (hollow) {
-            list.AddTriangleFilled(a, b, c, ImGui::GetColorU32(ImGuiCol_WindowBg) | 0xff000000);
-            list.AddTriangle(a, b, c, kSymbol, 1.5f);
+            list.AddTriangleFilled(
+                a, b, c, lit ? kSymbol : ImGui::GetColorU32(ImGuiCol_WindowBg) | 0xff000000);
+            list.AddTriangle(a, b, c, ink, 1.5f);
         } else {
-            list.AddTriangleFilled(a, b, c, kSymbol);
+            list.AddTriangleFilled(a, b, c, ink);
         }
     };
     const float middle = (inner + outer) / 2;
@@ -135,20 +145,23 @@ void DrawPinSymbol(ImDrawList& list, float edge, float y, float side, const PinL
         head(middle + side * kHead * 0.6f, side, look.mark == PinMark::OpenCollector);
         break;
     case PinMark::Both:
-        head(inner + side * 1.0f, -side, false);
-        head(outer - side * 1.0f, side, false);
+        head(lit ? centre - side * 8.0f : inner + side * 1.0f, -side, false);
+        head(lit ? centre + side * 8.0f : outer - side * 1.0f, side, false);
         break;
     default:
         break;
     }
     if (look.activeLow) {
-        list.AddCircleFilled({edge + side * kBubble, y}, kBubble, IM_COL32(246, 242, 228, 255));
+        list.AddCircleFilled({edge + side * kBubble, y}, kBubble, kPaper);
         list.AddCircle({edge + side * kBubble, y}, kBubble, kSymbol, 0, 1.5f);
     }
     if (look.clock) {  // a pulse over the line
         const float x = middle, top = y - 13, base = y - 7;
         const ImVec2 pulse[] = {{x - 6, base}, {x - 3, base}, {x - 3, top},
                                 {x + 3, top},  {x + 3, base}, {x + 6, base}};
+        if (lit) {  // over the disc's edge: a paper outline keeps it legible
+            list.AddPolyline(pulse, 6, kPaper, 0, 3.5f);
+        }
         list.AddPolyline(pulse, 6, kSymbol, 0, 1.5f);
     }
 }
@@ -285,7 +298,7 @@ void PinCell(const PinRow& row, PinSide side, std::size_t component, const Sheet
     case PinSide::List: {  // "NN —▶ name  net", the numbers to the right of their slot
         list.AddText({min.x + slot - number, y}, numberColour, row.number.c_str());
         const float edge = min.x + slot + gap / 2;
-        DrawPinSymbol(list, edge + kStub, (min.y + max.y) / 2, -1, row.look, row.alone);
+        DrawPinSymbol(list, edge + kStub, (min.y + max.y) / 2, -1, row.look, row.alone, row.lit);
         const float nameX = edge + kStub + gap / 2;
         list.AddText(mono, monoSize, {nameX, monoY}, colour, row.name.c_str());
         list.AddText({nameX + name + gap, y}, netColour, row.net.c_str());
@@ -455,7 +468,8 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
         }
     }
 
-    // What the pin hovered last frame works with (P8j): its row or a sheet's pin name, known
+    // The value and the units of the pin hovered last frame (P8j, P8n): its row or a sheet's pin
+    // name, known
     // only after this page drew its rows: tinted one frame late.
     const auto sheet = manuals.datasheets.find(part);
     const auto names = manuals.names.find(part);
@@ -465,8 +479,9 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
     Group group;
     if (hoveredPad_ && shown_ == component) {  // by the sheet's Units (P8m)
         group.hovered = hoveredPad_;
-        group.pads = WorksWith(datasheet.names->units, scene.pinNames(component),
+        group.unit = WorksWith(datasheet.names->units, scene.pinNames(component),
                                scene.pinKinds(component), *hoveredPad_);
+        group.value = GroupOfPin(datasheet.names->groups, scene.pinNames(component), *hoveredPad_);
     }
     ImGui::Dummy({0, kBodyWidth / 5 + 4});  // room for the body's notch above its first pin
     const std::size_t pins = scene.board().components[component].pads.size();
@@ -499,10 +514,10 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
             }
             const float y = at.y + ControlHeight() / 2;
             if (left.pad) {
-                DrawPinSymbol(list, at.x, y, -1, left.look, left.alone);
+                DrawPinSymbol(list, at.x, y, -1, left.look, left.alone, left.lit);
             }
             if (right.pad) {
-                DrawPinSymbol(list, at.x + kBodyWidth, y, 1, right.look, right.alone);
+                DrawPinSymbol(list, at.x + kBodyWidth, y, 1, right.look, right.alone, right.lit);
             }
             ImGui::Dummy({kBodyWidth + 2 * (kStub + kStubGap), ControlHeight()});
             ImGui::TableNextColumn();

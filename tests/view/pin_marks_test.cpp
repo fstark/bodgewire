@@ -21,12 +21,20 @@ namespace {
 struct Pins {
     std::vector<std::string> names;
     std::vector<std::optional<PinKind>> kinds;
-    std::vector<NamedPins> units;  // its Datasheet's (P8m)
+    std::vector<NamedPins> units, groups;  // its Datasheet's (P8m)
 
     std::size_t at(std::string_view name) const {
         const auto it = std::ranges::find(names, name);
         REQUIRE(it != names.end());
         return static_cast<std::size_t>(it - names.begin());
+    }
+    // The names of the Pin Group holding `name`, in bit order (P8n).
+    std::vector<std::string> value(std::string_view name) const {
+        std::vector<std::string> out;
+        for (const std::size_t i : GroupOfPin(groups, names, at(name))) {
+            out.push_back(names[i]);
+        }
+        return out;
     }
     // The names of what `name` works with, sorted.
     std::vector<std::string> with(std::string_view name) const {
@@ -52,7 +60,9 @@ Pins PinsOf(std::string_view part) {
     }
     const auto sheet = ReadTextFile(test::RootDir() / "datasheets" / (std::string(part) + ".md"));
     REQUIRE(sheet.has_value());
-    pins.units = DatasheetNames(ParseMarkdown(*sheet)).units;
+    const ChipNames names = DatasheetNames(ParseMarkdown(*sheet));
+    pins.units = names.units;
+    pins.groups = names.groups;
     return pins;
 }
 
@@ -151,4 +161,16 @@ TEST_CASE("pin marks: two counters", "[view]") {
     const Pins ls90 = PinsOf("74LS90");
     CHECK(ls90.with("QA") == Sorted({"CKA", "QA", "R01", "R02", "R91", "R92"}));
     CHECK(ls90.with("QC") == Sorted({"CKB", "QB", "QC", "QD", "R01", "R02", "R91", "R92"}));
+}
+
+TEST_CASE("pin marks: a pin's Pin Group", "[view]") {
+    // P8n: the rows a hover tints, the value the pin is part of.
+    const Pins ls20 = PinsOf("74LS20");
+    CHECK(ls20.value("2D") == std::vector<std::string>{"2A", "2B", "2C", "2D"});
+    CHECK(ls20.value("2Y") == std::vector<std::string>{"1Y", "2Y"});
+    CHECK(ls20.value("VCC").empty());
+    CHECK(PinsOf("74LS157").value("2A") == std::vector<std::string>{"1A", "2A", "3A", "4A"});
+    CHECK(PinsOf("74LS157").value("S").empty());  // in no group
+    CHECK(PinsOf("74LS161").value("QA") == std::vector<std::string>{"QA", "QB", "QC", "QD"});
+    CHECK(GroupOfPin({}, std::vector<std::string>{"1", "2"}, 0).empty());  // a resistor
 }

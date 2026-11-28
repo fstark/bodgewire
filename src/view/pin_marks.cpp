@@ -111,4 +111,24 @@ std::vector<std::size_t> WorksWith(std::span<const NamedPins> units,
     return with;
 }
 
+std::vector<std::size_t> GroupOfPin(std::span<const NamedPins> groups,
+                                    std::span<const std::string> names, std::size_t pin) {
+    std::vector<std::size_t> pins;
+    if (pin >= names.size()) {
+        return pins;
+    }
+    for (const NamedPins& group : groups) {
+        if (std::ranges::find(group.pins, names[pin]) == group.pins.end()) {
+            continue;
+        }
+        for (const std::string& member : group.pins) {
+            if (const auto at = std::ranges::find(names, member); at != names.end()) {
+                pins.push_back(static_cast<std::size_t>(at - names.begin()));
+            }
+        }
+        break;  // a pin is in one Pin Group at most
+    }
+    return pins;
+}
+
 }  // namespace bw

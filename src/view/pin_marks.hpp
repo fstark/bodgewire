@@ -39,5 +39,9 @@ PinLook LookOf(std::string_view name, std::optional<PinKind> kind, bool chip);
 std::vector<std::size_t> WorksWith(std::span<const NamedPins> units,
                                    std::span<const std::string> names,
                                    std::span<const std::optional<PinKind>> kinds, std::size_t pin);
+// The pins, as indices into `names`, of the Pin Group (P8m: the Datasheet's `groups`) holding pin
+// `pin`, in bit order; empty when it is in none (P8n: the rows a hover tints).
+std::vector<std::size_t> GroupOfPin(std::span<const NamedPins> groups,
+                                    std::span<const std::string> names, std::size_t pin);
 
 }  // namespace bw
