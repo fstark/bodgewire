@@ -53,10 +53,10 @@ The player's manuals (`machines/NNN-name/manuals/`) are read by someone holding 
 - Features the board does not use go in a table, out of the story.
 - End a mechanism with what the probe shows; `Test points` and `Troubleshooting` describe the working board and never name a fault.
 - Where to probe is a pin (`` `U5.QD` ``, `` `D1` pin 1 ``), the Net after it if it helps: a click on a pin link probes it; a Net link only frames the Net.
-- Links: a part `` `U1` ``, a pin `` `U1` pin 15 `` or `` `U2.ENT` ``, a run `` `U1`–`U5` `` (en dash), a Net `` `C19` ``. A bare pin name (`` `QA` ``) is code, not a link. A misspelt Net is not reported: it just stays code.
+- Links: a part `` `U1` ``, a pin `` `U1` pin 15 `` or `` `U2.ENT` ``, a chip's Pin Group by its Datasheet's name `` `U10.1Q-4Q` `` (P8m), a run `` `U1`–`U5` `` (en dash), a Net `` `C19` ``. A bare pin name (`` `QA` ``) is code, not a link. A misspelt Net is not reported: it just stays code.
 - Numbers as people read them: 1 048 576, "about once a second".
 - Bold is only a colour in the binder: a lead-in in bold barely stands out, so the sentence must not depend on it.
-- A run (`` `D1` ``–`` `D7` ``) means the whole range; a pair is "`` `D1` `` and `` `D7` ``". Runs are for parts and Net names that read as a range (`` `A0` ``–`` `A15` ``); several pins are listed or written "`` `U5.QA` `` to `` `U5.QH` ``".
+- A run (`` `D1` ``–`` `D7` ``) means the whole range; a pair is "`` `D1` `` and `` `D7` ``". Runs are for parts and Net names that read as a range (`` `A0` ``–`` `A15` ``); several pins of one chip are its Pin Group's name (`` `U5.QA-QH` ``) when they are one, else listed or written "`` `U5.QA` `` to `` `U5.QC` ``": never a dash between two of one chip's pins, which the check rejects (P8m). In a Datasheet the same: a pin, a group's name, or text.
 - A pin name shaped like a reference (the 74LS90's R01, R92) or that is no Net (`PHI1` on the Typewriter) is reported as an unknown reference when backticked alone: write it plain or as a pin by name (`` `U8.R01` ``). A bare pin name that is also a Net links the Net.
 - Button and key legends in plain capitals: START (`` `SW1` ``). A legend can also be a Net (`RESET`).
 - Readings say the input they need: "idle", "`ROLL` held", "knob at 47 %".
