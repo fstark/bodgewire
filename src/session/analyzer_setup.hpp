@@ -30,9 +30,9 @@ struct AnalyzerRow {
     std::size_t channel = 0;           // a loose Clip's Channel; a group's first in the order
 };
 
-struct ClipGroupResult {
-    std::size_t first;                 // a Channel of the clicked pin
-    std::optional<std::size_t> group;  // nullopt: the pin is in no Pin Group, clipped alone
+struct ClipResult {
+    std::size_t first;                 // the Channel of the set's first pin (bit 0)
+    std::optional<std::size_t> group;  // its Channel Group; nullopt for one pin
 };
 
 // The Logic Analyzer as the player set it up (Session::analyzer()): its Clips, Channel Groups and
@@ -42,21 +42,22 @@ class AnalyzerSetup {
 public:
     explicit AnalyzerSetup(const SessionBuild& build) : build_(&build) {}
 
-    // Lowest free Channel; nullopt without a Machine, unknown pad, or all Channels used. A new
-    // Clip arms (P8i): its lane is empty until a Capture has it.
-    std::optional<std::size_t> clip(std::string_view reference, std::string_view pin);
-    void unclip(std::size_t channel);
+    // The Pin Group holding the pin (by number or name), named as its Datasheet names it (P8l,
+    // P8m: setNames), its pins by number in bit order; the pin alone (name "") when in none, on a
+    // passive Part or with no names set. nullopt: no Machine, or no such pin.
+    std::optional<PinSet> pinGroupOf(std::string_view reference, std::string_view pin) const;
+    // The set's pins (P8m), each to the lowest free Channel in order; several make one Channel
+    // Group named "REF name", those clipped already moved into it. A new Clip arms (P8i): its
+    // lane is empty until a Capture has it. Errors (reason text): no Machine or an unknown pin,
+    // not enough free Channels.
+    std::expected<ClipResult, std::string> clip(const PinSet& set);
+    // Clipped as the set names it: its one pin clipped; several, one Channel Group of exactly them.
+    bool clipped(const PinSet& set) const;
+    void unclip(const PinSet& set);       // each of its pins that is clipped
+    void unclip(const AnalyzerRow& row);  // a Clip (leaving its group), or a group's every member
     std::optional<std::size_t> clipAt(std::string_view reference, std::string_view pin) const;
     std::span<const std::optional<PadLead>, kChannels> clips() const { return clips_; }
     std::optional<NetId> net(std::size_t channel) const { return config_.nets[channel]; }
-    // The pin's Pin Group (P8l: its Part's Datasheet's, setNames), each pin clipped in bit
-    // order to the lowest free Channel, those already clipped moved into the group; named by the
-    // reference and the group's name in the sheet ("U6 2A-2D", P8m). A pin in none, or with no
-    // groups set, is clipped alone. Errors (reason text): no Machine or unknown pin, not enough
-    // free Channels.
-    std::expected<ClipGroupResult, std::string> clipGroup(std::string_view reference,
-                                                          std::string_view pin);
-    void unclipGroup(std::size_t group);  // unclips every member
     // Hand grouping of at least 2 clipped Channels, taken out of their groups; in bit order when
     // all are one chip's pins of one Pin Group, else as given (first = most significant).
     // nullopt: fewer than 2, or a free Channel.
@@ -95,6 +96,8 @@ private:
     void bind(AnalyzerConsumer& consumer);  // a new build: its consumer, configured
     void beforeRebuild();  // a finished Capture is not re-armed by the next consumer
     std::optional<PadLead> padLead(std::string_view reference, std::string_view pin) const;
+    std::optional<std::size_t> clipOne(std::string_view reference, std::string_view pin);
+    void unclipChannel(std::size_t channel);
     void configure();                      // config_ with this build's Nets, to the consumer
     void leaveGroup(std::size_t channel);  // a group left with one member is erased
     // The Pin Group holding `reference`'s pin `index` (pin number - 1) and the pin's bit in it;
@@ -103,7 +106,7 @@ private:
         const NamedPins* group;
         std::size_t bit;
     };
-    std::optional<GroupHit> pinGroupOf(std::string_view reference, PinIndex index) const;
+    std::optional<GroupHit> groupHit(std::string_view reference, PinIndex index) const;
 
     const SessionBuild* build_;
     AnalyzerConsumer* consumer_ = nullptr;

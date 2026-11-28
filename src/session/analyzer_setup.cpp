@@ -7,8 +7,8 @@
 
 namespace bw {
 
-std::optional<AnalyzerSetup::GroupHit> AnalyzerSetup::pinGroupOf(std::string_view reference,
-                                                                 PinIndex index) const {
+std::optional<AnalyzerSetup::GroupHit> AnalyzerSetup::groupHit(std::string_view reference,
+                                                               PinIndex index) const {
     if (build_->machine == nullptr) {
         return std::nullopt;
     }
@@ -60,7 +60,8 @@ void AnalyzerSetup::configure() {
     consumer_->configure(*build_->runner, config_);
 }
 
-std::optional<std::size_t> AnalyzerSetup::clip(std::string_view reference, std::string_view pin) {
+std::optional<std::size_t> AnalyzerSetup::clipOne(std::string_view reference,
+                                                  std::string_view pin) {
     auto lead = padLead(reference, pin);
     if (!lead) {
         return std::nullopt;
@@ -79,7 +80,7 @@ std::optional<std::size_t> AnalyzerSetup::clip(std::string_view reference, std::
     return channel;
 }
 
-void AnalyzerSetup::unclip(std::size_t channel) {
+void AnalyzerSetup::unclipChannel(std::size_t channel) {
     leaveGroup(channel);
     clips_[channel].reset();
     std::erase(order_, channel);
@@ -97,35 +98,54 @@ std::optional<std::size_t> AnalyzerSetup::clipAt(std::string_view reference,
     return std::nullopt;
 }
 
-std::expected<ClipGroupResult, std::string> AnalyzerSetup::clipGroup(std::string_view reference,
-                                                                     std::string_view pin) {
+std::optional<PinSet> AnalyzerSetup::pinGroupOf(std::string_view reference,
+                                                std::string_view pin) const {
     const auto lead = padLead(reference, pin);
     if (!lead) {
-        return std::unexpected("no such pin");
+        return std::nullopt;
     }
-    // A resistor's, a capacitor's pad, or a pin in no Pin Group: clipped alone.
-    const auto hit = lead->chip ? pinGroupOf(reference, lead->index) : std::nullopt;
-    std::vector<std::string> members;  // pin numbers, bit 0 first
-    if (hit) {
-        const auto pins =
-            build_->machine->designCircuit().components.find(reference)->second->pins();
+    PinSet set{std::string(reference), {}, ""};
+    // A resistor's, a capacitor's pad, or a pin in no Pin Group: the pin alone.
+    if (const auto hit = lead->chip ? groupHit(reference, lead->index) : std::nullopt) {
+        const auto component = build_->machine->designCircuit().components.find(reference);
+        const auto pins = component->second->pins();
         for (const std::string& name : hit->group->pins) {
             // A name the Part lacks (a Datasheet failing its check): skipped.
             if (const auto p = std::ranges::find(pins, name, &PinSpec::name); p != pins.end()) {
-                members.push_back(std::to_string(p - pins.begin() + 1));
+                set.pins.push_back(std::to_string(p - pins.begin() + 1));
             }
         }
+        if (set.pins.size() >= 2) {
+            set.name = hit->group->name;
+            return set;
+        }
     }
-    if (members.size() < 2) {
-        const auto channel = clip(reference, lead->pin);
+    set.pins = {lead->pin};
+    return set;
+}
+
+std::expected<ClipResult, std::string> AnalyzerSetup::clip(const PinSet& set) {
+    std::vector<std::string> numbers;  // the set's pins by number, bit 0 first
+    for (const std::string& pin : set.pins) {
+        const auto lead = padLead(set.reference, pin);
+        if (!lead) {
+            return std::unexpected("no such pin");
+        }
+        numbers.push_back(lead->pin);
+    }
+    if (numbers.empty()) {
+        return std::unexpected("no such pin");
+    }
+    if (numbers.size() == 1) {
+        const auto channel = clipOne(set.reference, numbers.front());
         if (!channel) {
             return std::unexpected(std::format("all {} channels used", kChannels));
         }
-        return ClipGroupResult{*channel, std::nullopt};
+        return ClipResult{*channel, std::nullopt};
     }
-    std::string name = std::format("{} {}", reference, hit->group->name);
+    std::string name = set.name.empty() ? set.reference : set.reference + " " + set.name;
     const auto needed = static_cast<std::size_t>(std::ranges::count_if(
-        members, [&](const std::string& m) { return !clipAt(reference, m).has_value(); }));
+        numbers, [&](const std::string& n) { return !clipAt(set.reference, n).has_value(); }));
     const auto free =
         static_cast<std::size_t>(std::ranges::count_if(clips_, [](const auto& c) { return !c; }));
     if (needed > free) {
@@ -133,19 +153,55 @@ std::expected<ClipGroupResult, std::string> AnalyzerSetup::clipGroup(std::string
             std::format("group {} needs {} channels, {} free", name, needed, free));
     }
     std::vector<std::size_t> channels;
-    for (const std::string& number : members) {
-        channels.push_back(*clip(reference, number));
+    for (const std::string& number : numbers) {
+        channels.push_back(*clipOne(set.reference, number));
     }
     for (const std::size_t channel : channels) {
         leaveGroup(channel);
     }
+    const std::size_t first = channels.front();
     groups_.push_back({std::move(name), std::move(channels)});
-    return ClipGroupResult{*clipAt(reference, lead->pin), groups_.size() - 1};
+    return ClipResult{first, groups_.size() - 1};
 }
 
-void AnalyzerSetup::unclipGroup(std::size_t group) {
-    const std::vector<std::size_t> channels = std::move(groups_[group].channels);
-    groups_.erase(groups_.begin() + static_cast<std::ptrdiff_t>(group));
+bool AnalyzerSetup::clipped(const PinSet& set) const {
+    std::vector<std::size_t> channels;
+    for (const std::string& pin : set.pins) {
+        const auto lead = padLead(set.reference, pin);
+        const auto channel = lead ? clipAt(set.reference, lead->pin) : std::nullopt;
+        if (!channel) {
+            return false;
+        }
+        channels.push_back(*channel);
+    }
+    if (channels.size() <= 1) {
+        return channels.size() == 1;
+    }
+    const auto group = groupOf(channels.front());
+    if (!group || groups_[*group].channels.size() != channels.size()) {
+        return false;
+    }
+    const auto& members = groups_[*group].channels;
+    return std::ranges::all_of(
+        channels, [&](std::size_t c) { return std::ranges::find(members, c) != members.end(); });
+}
+
+void AnalyzerSetup::unclip(const PinSet& set) {
+    for (const std::string& pin : set.pins) {
+        const auto lead = padLead(set.reference, pin);
+        if (const auto channel = lead ? clipAt(set.reference, lead->pin) : std::nullopt) {
+            unclipChannel(*channel);
+        }
+    }
+}
+
+void AnalyzerSetup::unclip(const AnalyzerRow& row) {
+    if (!row.group) {
+        unclipChannel(row.channel);
+        return;
+    }
+    const std::vector<std::size_t> channels = std::move(groups_[*row.group].channels);
+    groups_.erase(groups_.begin() + static_cast<std::ptrdiff_t>(*row.group));
     for (const std::size_t channel : channels) {
         clips_[channel].reset();
         std::erase(order_, channel);
@@ -167,7 +223,7 @@ std::optional<std::size_t> AnalyzerSetup::group(std::vector<std::size_t> channel
             return std::nullopt;
         }
         const PadLead& clip = *clips_[channel];
-        const auto hit = clip.chip ? pinGroupOf(clip.reference, clip.index) : std::nullopt;
+        const auto hit = clip.chip ? groupHit(clip.reference, clip.index) : std::nullopt;
         one = one && hit && (shared == nullptr || hit->group == shared) &&
               clip.reference == clips_[channels.front()]->reference;
         if (hit) {

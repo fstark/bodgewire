@@ -23,6 +23,29 @@ using namespace bw::literals;
 
 namespace {
 
+// One pin clipped, a set of one (P8m): its Channel, or nullopt.
+std::optional<std::size_t> Clip(Session& session, std::string_view reference,
+                                std::string_view pin) {
+    const auto clipped =
+        session.analyzer().clip(PinSet{std::string(reference), {std::string(pin)}, ""});
+    return clipped ? std::optional(clipped->first) : std::nullopt;
+}
+
+// A Shift-click: the pin's Pin Group clipped (P8m: pinGroupOf, then clip).
+std::expected<ClipResult, std::string> ClipGroup(Session& session, std::string_view reference,
+                                                 std::string_view pin) {
+    const auto set = session.analyzer().pinGroupOf(reference, pin);
+    if (!set) {
+        return std::unexpected("no such pin");
+    }
+    return session.analyzer().clip(*set);
+}
+
+// A loose Clip's ×, or one member's (it leaves its group).
+void Unclip(Session& session, std::size_t channel) {
+    session.analyzer().unclip(AnalyzerRow{std::nullopt, channel});
+}
+
 // The Pin Groups of the Session's Machine, as `Load` gives them (P8l: from the Datasheets).
 void GivePinGroups(Session& session) {
     REQUIRE(session.machine());
@@ -73,7 +96,7 @@ void ClipTheRest(Session& session, std::size_t leave = 0, std::string_view skip 
             }
             if (!session.analyzer().clipAt(component.reference, pad.number) &&
                 session.padLead(component.reference, pad.number)) {
-                REQUIRE(session.analyzer().clip(component.reference, pad.number).has_value());
+                REQUIRE(Clip(session, component.reference, pad.number).has_value());
             }
         }
     }
@@ -162,21 +185,21 @@ TEST_CASE("session: probe on an unconnected pin", "[session]") {
 
 TEST_CASE("session: clips", "[session]") {
     Session session = PuzzleSession("broken_trace");
-    CHECK(session.analyzer().clip("U6", "6") == 0);
-    CHECK(session.analyzer().clip("U2", "9") == 1);
+    CHECK(Clip(session, "U6", "6") == 0);
+    CHECK(Clip(session, "U2", "9") == 1);
     CHECK(session.analyzer().clipAt("U6", "6") == 0);
     REQUIRE(session.analyzer().clips()[0].has_value());
     CHECK(session.analyzer().clips()[0]->label == "U6.6 1Y");
-    CHECK(session.analyzer().clip("U6", "1Y") == 0);
-    session.analyzer().unclip(0);
+    CHECK(Clip(session, "U6", "1Y") == 0);
+    Unclip(session, 0);
     CHECK_FALSE(session.analyzer().clipAt("U6", "6").has_value());
-    CHECK(session.analyzer().clip("U9", "5") == 0);
+    CHECK(Clip(session, "U9", "5") == 0);
     std::size_t next = 2;
     for (const BoardComponent& component : session.machine()->board().components) {
         for (const Pad& pad : component.pads) {
             if (next < kChannels && !session.analyzer().clipAt(component.reference, pad.number) &&
                 session.padLead(component.reference, pad.number)) {
-                CHECK(session.analyzer().clip(component.reference, pad.number) == next++);
+                CHECK(Clip(session, component.reference, pad.number) == next++);
             }
         }
     }
@@ -187,13 +210,13 @@ TEST_CASE("session: clips", "[session]") {
         for (const Pad& pad : component.pads) {
             if (!refused && !session.analyzer().clipAt(component.reference, pad.number) &&
                 session.padLead(component.reference, pad.number)) {
-                CHECK_FALSE(session.analyzer().clip(component.reference, pad.number).has_value());
+                CHECK_FALSE(Clip(session, component.reference, pad.number).has_value());
                 refused = true;
             }
         }
     }
     CHECK(refused);
-    CHECK_FALSE(session.analyzer().clip("U99", "1").has_value());
+    CHECK_FALSE(Clip(session, "U99", "1").has_value());
 }
 
 namespace {
@@ -215,9 +238,9 @@ Session HeartbeatSession(bool groups = true) {
 
 TEST_CASE("session: clip a group", "[session]") {
     Session session = HeartbeatSession();
-    REQUIRE(session.analyzer().clip("U1", "RW") == 0);
-    REQUIRE(session.analyzer().clip("U1", "A5") == 1);
-    const auto result = session.analyzer().clipGroup("U1", "A3");
+    REQUIRE(Clip(session, "U1", "RW") == 0);
+    REQUIRE(Clip(session, "U1", "A5") == 1);
+    const auto result = ClipGroup(session, "U1", "A3");
     REQUIRE(result.has_value());
     REQUIRE(result->group == 0);
     REQUIRE(session.analyzer().groups().size() == 1);
@@ -230,33 +253,33 @@ TEST_CASE("session: clip a group", "[session]") {
         REQUIRE(clip.has_value());
         CHECK(clip->label.ends_with(" A" + std::to_string(b)));
     }
-    CHECK(group.channels[5] == 1);                                  // already clipped: moved in
-    CHECK(session.analyzer().clipAt("U1", "12") == result->first);  // A3
+    CHECK(group.channels[5] == 1);                   // already clipped: moved in
+    CHECK(group.channels.front() == result->first);  // the set's bit 0, A0 (P8m)
     CHECK(session.analyzer().groupOf(0) == std::nullopt);
     CHECK(session.analyzer().groupOf(1) == 0);
 
     // RW is in no Pin Group: clipped alone (already, so its Channel).
-    const auto alone = session.analyzer().clipGroup("U1", "RW");
+    const auto alone = ClipGroup(session, "U1", "RW");
     REQUIRE(alone.has_value());
     CHECK(alone->first == 0);
     CHECK_FALSE(alone->group.has_value());
 
-    REQUIRE(session.analyzer().clipGroup("U1", "D0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "D0").has_value());
     CHECK(session.analyzer().groups()[1].name == "U1 D0-D7");
     // PHI0, PHI1, PHI2: the 6502 sheet groups its clocks too.
-    const auto phi = session.analyzer().clipGroup("U1", "PHI2");
+    const auto phi = ClipGroup(session, "U1", "PHI2");
     REQUIRE(phi.has_value());
     REQUIRE(phi->group == 2);
     CHECK(session.analyzer().groups()[2].name == "U1 PHI0-PHI2");
     CHECK(session.analyzer().groups()[2].channels.size() == 3);
-    CHECK_FALSE(session.analyzer().clipGroup("U99", "A0").has_value());
+    CHECK_FALSE(ClipGroup(session, "U99", "A0").has_value());
 }
 
 TEST_CASE("session: clip a bus by letters", "[session]") {
     Session session = PuzzleSession("dark_led");  // U1-U5: 74LS161
     GivePinGroups(session);
     // QA-QD have no digits: the 74LS161's sheet lists them, QA bit 0 whichever pin is clicked.
-    const auto q = session.analyzer().clipGroup("U1", "QC");
+    const auto q = ClipGroup(session, "U1", "QC");
     REQUIRE(q.has_value());
     REQUIRE(q->group == 0);
     const ChannelGroup& outputs = session.analyzer().groups()[0];
@@ -267,12 +290,12 @@ TEST_CASE("session: clip a bus by letters", "[session]") {
         CHECK(session.analyzer().clips()[outputs.channels[b]]->pin ==
               std::to_string(14 - b));  // QA 14 .. QD 11
     }
-    const auto data = session.analyzer().clipGroup("U2", "A");
+    const auto data = ClipGroup(session, "U2", "A");
     REQUIRE(data.has_value());
     CHECK(session.analyzer().groups()[1].name == "U2 A-D");
     CHECK(session.analyzer().clips()[session.analyzer().groups()[1].channels[0]]->pin == "3");  // A
     // ENP is in no bus: clipped alone.
-    const auto enp = session.analyzer().clipGroup("U1", "ENP");
+    const auto enp = ClipGroup(session, "U1", "ENP");
     REQUIRE(enp.has_value());
     CHECK_FALSE(enp->group.has_value());
 
@@ -288,17 +311,82 @@ TEST_CASE("session: clip a bus by letters", "[session]") {
     CHECK(session.analyzer().groups()[*hand].channels == std::vector{*qa, *qb, *qc, *qd});
 }
 
+TEST_CASE("session: a set clipped twice is unclipped", "[session]") {
+    Session session = HeartbeatSession();
+    AnalyzerSetup& analyzer = session.analyzer();
+    const auto none = [&] {
+        return std::ranges::none_of(analyzer.clips(), [](const auto& c) { return c.has_value(); });
+    };
+    // A pin, by name: clipped, then unclipped.
+    const PinSet rw{"U1", {"RW"}, ""};
+    REQUIRE(analyzer.clip(rw).has_value());
+    CHECK(analyzer.clipped(rw));
+    analyzer.unclip(rw);
+    CHECK_FALSE(analyzer.clipped(rw));
+    CHECK(none());
+    // A Pin Group (P8m): one Channel Group named by its sheet, then nothing.
+    const auto data = analyzer.pinGroupOf("U1", "D3");
+    REQUIRE(data.has_value());
+    CHECK(data->name == "D0-D7");
+    REQUIRE(data->pins.size() == 8);
+    REQUIRE(analyzer.clip(*data).has_value());
+    CHECK(analyzer.clipped(*data));
+    CHECK(analyzer.groups()[0].name == "U1 D0-D7");
+    analyzer.unclip(*data);
+    CHECK(analyzer.groups().empty());
+    CHECK(none());
+    // Its pins clipped loose are not the set clipped: a click groups them.
+    for (const std::string& pin : data->pins) {
+        REQUIRE(Clip(session, "U1", pin).has_value());
+    }
+    CHECK_FALSE(analyzer.clipped(*data));
+    REQUIRE(analyzer.clip(*data).has_value());
+    CHECK(analyzer.groups().size() == 1);
+    CHECK(analyzer.clipped(*data));
+    CHECK_FALSE(analyzer.pinGroupOf("U9", "D0").has_value());
+    CHECK_FALSE(analyzer.clip(PinSet{"U1", {"D0", "XX"}, "bad"}).has_value());
+}
+
+TEST_CASE("session: Shift on a clipped group's pin", "[session]") {
+    // As ToolClick does: Shift widens a pin to its Pin Group; a set clipped is unclipped.
+    Session session = HeartbeatSession();
+    AnalyzerSetup& analyzer = session.analyzer();
+    const auto shiftClick = [&](std::string_view pin) {
+        const PinSet set = *analyzer.pinGroupOf("U1", pin);
+        if (analyzer.clipped(set)) {
+            analyzer.unclip(set);
+        } else {
+            REQUIRE(analyzer.clip(set).has_value());
+        }
+    };
+    shiftClick("A3");
+    REQUIRE(analyzer.groups().size() == 1);
+    shiftClick("A7");  // a pin of the clipped group: the whole group unclipped
+    CHECK(analyzer.groups().empty());
+    CHECK(std::ranges::none_of(analyzer.clips(), [](const auto& c) { return c.has_value(); }));
+    // A pin of a hand group: its Pin Group clipped, the pin leaving the hand group.
+    const auto a0 = Clip(session, "U1", "A0");
+    const auto d0 = Clip(session, "U1", "D0");
+    const auto d1 = Clip(session, "U1", "D1");
+    REQUIRE((a0 && d0 && d1));
+    REQUIRE(analyzer.group({*a0, *d0, *d1}).has_value());
+    shiftClick("A0");
+    REQUIRE(analyzer.groups().size() == 2);
+    CHECK(analyzer.groups()[0].channels.size() == 2);  // the hand group, D0 and D1 left
+    CHECK(analyzer.groups()[1].name == "U1 A0-A15");
+}
+
 TEST_CASE("session: group refused without enough channels", "[session]") {
     Session session = HeartbeatSession();
-    REQUIRE(session.analyzer().clipGroup("U1", "A0").has_value());  // 16
-    REQUIRE(session.analyzer().clipGroup("U1", "D0").has_value());  // 24
+    REQUIRE(ClipGroup(session, "U1", "A0").has_value());  // 16
+    REQUIRE(ClipGroup(session, "U1", "D0").has_value());  // 24
     for (const char* pin : {"RW", "PHI0", "PHI1", "PHI2", "SYNC", "RDY"}) {
-        REQUIRE(session.analyzer().clip("U1", pin).has_value());  // 30
+        REQUIRE(Clip(session, "U1", pin).has_value());  // 30
     }
     ClipTheRest(session, 2, "U2");  // 62
     REQUIRE(Clipped(session) == kChannels - 2);
     // U2 is the first 74LS244: 1A1-1A4 is a group of 4, 2 free.
-    const auto result = session.analyzer().clipGroup("U2", "1A1");
+    const auto result = ClipGroup(session, "U2", "1A1");
     REQUIRE_FALSE(result.has_value());
     CHECK(result.error() == "group U2 1A1-1A4 needs 4 channels, 2 free");
 }
@@ -314,7 +402,7 @@ TEST_CASE("session: clip a gate's inputs", "[session]") {
         return session.analyzer().clips()[channel]->pin;
     };
     // U6, a 74LS20: 2A (pin 9) clips gate 2's four inputs, not 1A and 2A.
-    const auto gate = session.analyzer().clipGroup("U6", "9");
+    const auto gate = ClipGroup(session, "U6", "9");
     REQUIRE(gate.has_value());
     REQUIRE(gate->group.has_value());
     const ChannelGroup& inputs = session.analyzer().groups()[*gate->group];
@@ -324,15 +412,15 @@ TEST_CASE("session: clip a gate's inputs", "[session]") {
     CHECK(pinOf(inputs.channels[0]) == "9");   // 2A, bit 0
     CHECK(pinOf(inputs.channels[3]) == "13");  // 2D
     // U11, a 74LS08: 1A (pin 1) clips 1A and 1B; 1Y (pin 3) the four outputs.
-    const auto pair = session.analyzer().clipGroup("U11", "1");
+    const auto pair = ClipGroup(session, "U11", "1");
     REQUIRE((pair && pair->group));
     CHECK(session.analyzer().groups()[*pair->group].name == "U11 1A-1B");
     CHECK(session.analyzer().groups()[*pair->group].channels.size() == 2);
-    const auto outputs = session.analyzer().clipGroup("U11", "3");
+    const auto outputs = ClipGroup(session, "U11", "3");
     REQUIRE((outputs && outputs->group));
     CHECK(session.analyzer().groups()[*outputs->group].name == "U11 1Y-4Y");
     // U14, a 74LS74: two flip-flops, no group across them; 1D (pin 2) alone.
-    const auto d = session.analyzer().clipGroup("U14", "2");
+    const auto d = ClipGroup(session, "U14", "2");
     REQUIRE(d.has_value());
     CHECK_FALSE(d->group.has_value());
     CHECK(pinOf(d->first) == "2");
@@ -340,7 +428,7 @@ TEST_CASE("session: clip a gate's inputs", "[session]") {
 
 TEST_CASE("session: no group without Datasheets", "[session]") {
     Session session = HeartbeatSession(false);
-    const auto alone = session.analyzer().clipGroup("U1", "A3");
+    const auto alone = ClipGroup(session, "U1", "A3");
     REQUIRE(alone.has_value());
     CHECK_FALSE(alone->group.has_value());
     CHECK(session.analyzer().clips()[alone->first]->pin == "12");  // A3
@@ -349,20 +437,20 @@ TEST_CASE("session: no group without Datasheets", "[session]") {
 
 TEST_CASE("session: unclip leaves the group", "[session]") {
     Session session = HeartbeatSession();
-    REQUIRE(session.analyzer().clipGroup("U1", "D0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "D0").has_value());
     const std::vector<std::size_t> channels = session.analyzer().groups()[0].channels;
     for (std::size_t b = 0; b < 6; ++b) {
-        session.analyzer().unclip(channels[b]);
+        Unclip(session, channels[b]);
     }
     REQUIRE(session.analyzer().groups().size() == 1);
     CHECK(session.analyzer().groups()[0].channels.size() == 2);
-    session.analyzer().unclip(channels[6]);  // one left: the group dissolves, D7 stays clipped
+    Unclip(session, channels[6]);  // one left: the group dissolves, D7 stays clipped
     CHECK(session.analyzer().groups().empty());
     CHECK(session.analyzer().clips()[channels[7]].has_value());
 
-    REQUIRE(session.analyzer().clipGroup("U1", "D0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "D0").has_value());
     REQUIRE(session.analyzer().setGroupTrigger(0, "81"));
-    session.analyzer().unclipGroup(0);
+    session.analyzer().unclip(AnalyzerRow{0, 0});
     CHECK(session.analyzer().groups().empty());
     CHECK(std::ranges::none_of(session.analyzer().clips(),
                                [](const auto& c) { return c.has_value(); }));
@@ -372,10 +460,10 @@ TEST_CASE("session: unclip leaves the group", "[session]") {
 
 TEST_CASE("session: hand groups", "[session]") {
     Session session = HeartbeatSession();
-    const auto a2 = session.analyzer().clip("U1", "A2");
-    const auto a0 = session.analyzer().clip("U1", "A0");
-    const auto rw = session.analyzer().clip("U1", "RW");
-    const auto sync = session.analyzer().clip("U1", "SYNC");
+    const auto a2 = Clip(session, "U1", "A2");
+    const auto a0 = Clip(session, "U1", "A0");
+    const auto rw = Clip(session, "U1", "RW");
+    const auto sync = Clip(session, "U1", "SYNC");
     REQUIRE((a2 && a0 && rw && sync));
     CHECK_FALSE(session.analyzer().group({*a0}).has_value());
     CHECK_FALSE(session.analyzer().group({*a0, 9}).has_value());  // a free Channel
@@ -398,7 +486,7 @@ TEST_CASE("session: hand groups", "[session]") {
 
 TEST_CASE("session: group trigger", "[session]") {
     Session session = HeartbeatSession();
-    REQUIRE(session.analyzer().clipGroup("U1", "A0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "A0").has_value());
     const ChannelGroup group = session.analyzer().groups()[0];
     CHECK(session.analyzer().groupTrigger(0) == "xxxx");
     REQUIRE(session.analyzer().setGroupTrigger(0, "E0xx"));
@@ -414,7 +502,7 @@ TEST_CASE("session: group trigger", "[session]") {
 TEST_CASE("session: groups survive a repair", "[session]") {
     Session session = HeartbeatSession();
     session.setSpeed(Speed::Max);
-    REQUIRE(session.analyzer().clipGroup("U1", "A0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "A0").has_value());
     session.powerOn(1, 1_ms);
     session.runner().waitIdle();
     session.powerOff();
@@ -428,20 +516,20 @@ TEST_CASE("session: groups survive a repair", "[session]") {
 
 TEST_CASE("session: unclip frees the Channel's Trigger", "[session]") {
     Session session = PuzzleSession("broken_trace");
-    REQUIRE(session.analyzer().clip("U1", "14") == 0);
+    REQUIRE(Clip(session, "U1", "14") == 0);
     AnalyzerSettings settings = session.analyzer().settings();
     settings.trigger[0] = TriggerCondition::Rise;
     settings.trigger[1] = TriggerCondition::High;
     session.analyzer().setSettings(settings);
-    session.analyzer().unclip(0);
+    Unclip(session, 0);
     CHECK(session.analyzer().settings().trigger[0] == TriggerCondition::Any);
     CHECK(session.analyzer().settings().trigger[1] == TriggerCondition::High);
 }
 
 TEST_CASE("session: clips survive a repair", "[session]") {
     Session session = PuzzleSession("broken_trace");
-    REQUIRE(session.analyzer().clip("U13", "6") == 0);
-    REQUIRE(session.analyzer().clip("U1", "14") == 1);
+    REQUIRE(Clip(session, "U13", "6") == 0);
+    REQUIRE(Clip(session, "U1", "14") == 1);
     CHECK(session.analyzer().net(0) != session.analyzer().net(1));
     session.powerOn(1);
     RunTo(session, 1_ms);
@@ -454,7 +542,7 @@ TEST_CASE("session: clips survive a repair", "[session]") {
 
 TEST_CASE("session: arm before power-on captures", "[session]") {
     Session session = PuzzleSession("stuck_gate");
-    REQUIRE(session.analyzer().clip("U12", "11") == 0);
+    REQUIRE(Clip(session, "U12", "11") == 0);
     session.analyzer().setSettings({.period = 10'000});  // 100 MHz: a Capture in 655 us
     session.analyzer().arm();
     CHECK(session.analyzer().phase() == AnalyzerPhase::Armed);
@@ -472,7 +560,7 @@ TEST_CASE("session: arm before power-on captures", "[session]") {
 
 TEST_CASE("session: a power-on re-arms after a Capture", "[session]") {
     Session session = PuzzleSession("broken_trace");
-    REQUIRE(session.analyzer().clip("U1", "14") == 0);
+    REQUIRE(Clip(session, "U1", "14") == 0);
     session.analyzer().setSettings({.period = 10'000});  // 100 MHz: a Capture in 655 us
     session.powerOn(1);
     RunTo(session, 5_ms);
@@ -497,12 +585,12 @@ TEST_CASE("session: a power-on with no Clip does not arm", "[session]") {
 
 TEST_CASE("session: a new Clip arms", "[session]") {
     Session session = PuzzleSession("broken_trace");
-    REQUIRE(session.analyzer().clip("U1", "14") == 0);
+    REQUIRE(Clip(session, "U1", "14") == 0);
     session.analyzer().setSettings({.period = 10'000});
     session.powerOn(1);
     RunTo(session, 5_ms);
     REQUIRE(session.analyzer().phase() == AnalyzerPhase::Captured);
-    REQUIRE(session.analyzer().clip("U1", "13") == 1);  // after a Capture too (P8i)
+    REQUIRE(Clip(session, "U1", "13") == 1);  // after a Capture too (P8i)
     CHECK(session.analyzer().phase() == AnalyzerPhase::Armed);
     RunTo(session, 10_ms);
     CHECK(session.analyzer().phase() == AnalyzerPhase::Captured);
@@ -512,23 +600,23 @@ TEST_CASE("session: a new Clip arms", "[session]") {
 TEST_CASE("session: a Channel reused is not in the Capture", "[session]") {
     Session session = PuzzleSession("broken_trace");
     AnalyzerSetup& analyzer = session.analyzer();
-    REQUIRE(analyzer.clip("U1", "14") == 0);
-    REQUIRE(analyzer.clip("U1", "13") == 1);
+    REQUIRE(Clip(session, "U1", "14") == 0);
+    REQUIRE(Clip(session, "U1", "13") == 1);
     analyzer.setSettings({.period = 10'000});
     session.powerOn(1);
     RunTo(session, 5_ms);
     REQUIRE(analyzer.phase() == AnalyzerPhase::Captured);
     REQUIRE(analyzer.captures().update());
     const Capture capture = analyzer.captures().front();
-    analyzer.unclip(1);
-    REQUIRE(analyzer.clip("U1", "12") == 1);  // the freed Channel, another pin
+    Unclip(session, 1);
+    REQUIRE(Clip(session, "U1", "12") == 1);  // the freed Channel, another pin
     CHECK(analyzer.inCapture(capture, std::vector<std::size_t>{0}));
     CHECK_FALSE(analyzer.inCapture(capture, std::vector<std::size_t>{1}));
     CHECK_FALSE(analyzer.inCapture(capture, std::vector<std::size_t>{0, 1}));
-    analyzer.unclip(1);
-    REQUIRE(analyzer.clip("U1", "13") == 1);  // the same pin again: what the Capture holds
+    Unclip(session, 1);
+    REQUIRE(Clip(session, "U1", "13") == 1);  // the same pin again: what the Capture holds
     CHECK(analyzer.inCapture(capture, std::vector<std::size_t>{1}));
-    analyzer.unclip(1);
+    Unclip(session, 1);
     CHECK_FALSE(analyzer.inCapture(capture, std::vector<std::size_t>{1}));  // free
     session.powerOff();
 }
@@ -543,13 +631,13 @@ TEST_CASE("session: the analyzer's rows in clip order", "[session]") {
         }
         return out;
     };
-    REQUIRE(analyzer.clip("U1", "14") == 0);
-    REQUIRE(analyzer.clip("U1", "13") == 1);
-    REQUIRE(analyzer.clip("U1", "12") == 2);
+    REQUIRE(Clip(session, "U1", "14") == 0);
+    REQUIRE(Clip(session, "U1", "13") == 1);
+    REQUIRE(Clip(session, "U1", "12") == 2);
     CHECK(order() == std::vector<std::size_t>{0, 1, 2});
-    analyzer.unclip(1);
+    Unclip(session, 1);
     CHECK(order() == std::vector<std::size_t>{0, 2});
-    REQUIRE(analyzer.clip("U1", "11") == 1);  // the free Channel, its row at the bottom
+    REQUIRE(Clip(session, "U1", "11") == 1);  // the free Channel, its row at the bottom
     CHECK(order() == std::vector<std::size_t>{0, 2, 1});
     REQUIRE(analyzer.group({2, 1}) == 0);  // a group's row where its first member is
     CHECK(order() == std::vector<std::size_t>{0, 100});
@@ -569,7 +657,7 @@ TEST_CASE("session: the analyzer's rows in clip order", "[session]") {
 
 TEST_CASE("session: hooking the scope leaves a running Capture alone", "[session]") {
     Session session = PuzzleSession("broken_trace");
-    REQUIRE(session.analyzer().clip("U1", "14") == 0);
+    REQUIRE(Clip(session, "U1", "14") == 0);
     session.analyzer().arm();  // 10 MHz, any Trigger: filling from power-on, for 6.55 ms
     session.powerOn(1);
     RunTo(session, 3_ms);
@@ -662,20 +750,20 @@ TEST_CASE("session: clips and hooks on a resistor's pad and a capacitor's", "[se
         session.probe().touch(ProbeTip{lead->at, Layer::Front});
         return session.probe().net();
     };
-    REQUIRE(session.analyzer().clip("R6", "2") == 0);
-    REQUIRE(session.analyzer().clip("D5", "2") == 1);
+    REQUIRE(Clip(session, "R6", "2") == 0);
+    REQUIRE(Clip(session, "D5", "2") == 1);
     CHECK(session.analyzer().clips()[0]->label == "R6.2");
     CHECK(session.analyzer().clipAt("R6", "2") == 0);
     REQUIRE(session.analyzer().net(0).has_value());
     CHECK(session.analyzer().net(0) == netUnder("R6", "2"));
     CHECK(session.analyzer().net(1) == netUnder("D5", "2"));
     CHECK(session.analyzer().net(0) != session.analyzer().net(1));  // either side of the crack
-    const auto alone = session.analyzer().clipGroup("R6", "2");     // no bus: clipped alone
+    const auto alone = ClipGroup(session, "R6", "2");               // no bus: clipped alone
     REQUIRE(alone.has_value());
     CHECK(alone->first == 0);
     CHECK_FALSE(alone->group.has_value());
     CHECK(session.analyzer().group({0, 1}).has_value());
-    CHECK_FALSE(session.analyzer().clip("R6", "3").has_value());
+    CHECK_FALSE(Clip(session, "R6", "3").has_value());
 
     REQUIRE(session.scope().hook("R6", "1") == 0);
     CHECK(session.scope().hooks()[0]->label == "R6.1");
@@ -686,8 +774,8 @@ TEST_CASE("session: clips and hooks on a resistor's pad and a capacitor's", "[se
     auto built = bw80->build();
     REQUIRE(built.has_value());
     Session video(std::move(*bw80), std::move(*built));
-    REQUIRE(video.analyzer().clip("C9", "1") == 0);  // on DOT2, as IC18's 2CLK
-    REQUIRE(video.analyzer().clip("IC18", "2CLK") == 1);
+    REQUIRE(Clip(video, "C9", "1") == 0);  // on DOT2, as IC18's 2CLK
+    REQUIRE(Clip(video, "IC18", "2CLK") == 1);
     REQUIRE(video.analyzer().net(0).has_value());
     CHECK(video.analyzer().net(0) == video.analyzer().net(1));
     CHECK(video.scope().hook("C9", "2") == 0);
@@ -932,7 +1020,7 @@ TEST_CASE("session: chaser with every instrument", "[session][slow]") {
     CHECK(references == std::vector<std::string>{"D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"});
 
     for (const char* pin : {"3", "4", "5", "6", "10", "11", "12", "13"}) {
-        REQUIRE(session.analyzer().clip("U5", pin).has_value());
+        REQUIRE(Clip(session, "U5", pin).has_value());
     }
     REQUIRE(session.scope().hook("U5", "8").has_value());
     REQUIRE(session.scope().hook("U6", "8").has_value());
@@ -971,10 +1059,10 @@ TEST_CASE("session: stopwatch with every instrument", "[session][slow]") {
     CHECK(session.leds()[7].shape == LampShape::DecimalPoint);
 
     for (const char* chip : {"U1", "U2", "U3", "U4"}) {
-        REQUIRE(session.analyzer().clip(chip, "QD").has_value());
+        REQUIRE(Clip(session, chip, "QD").has_value());
     }
     for (const char* pin : {"QA", "QB", "QC", "QD"}) {
-        REQUIRE(session.analyzer().clip("U7", pin).has_value());
+        REQUIRE(Clip(session, "U7", pin).has_value());
     }
     REQUIRE(session.scope().hook("U11", "1Q").has_value());
     REQUIRE(session.scope().hook("U12", "1Y").has_value());
@@ -1005,7 +1093,7 @@ TEST_CASE("session: heartbeat with every instrument", "[session][slow]") {
     // 32 LED Nets + 64 Clips + 2 Hooks + the probe = 99 watched, over P6o's former 96
     // (kMaxWatched 128); the meter lead's Net is an LED's.
     for (int bit = 0; bit < 8; ++bit) {
-        REQUIRE(session.analyzer().clip("U1", "A" + std::to_string(bit)).has_value());
+        REQUIRE(Clip(session, "U1", "A" + std::to_string(bit)).has_value());
     }
     ClipTheRest(session);
     CHECK(Clipped(session) == kChannels);
@@ -1040,11 +1128,11 @@ TEST_CASE("session: led computer with every instrument", "[session][slow]") {
 
     // At most 16 LED Nets + 32 Clips + 4 Hooks + the probe = 53 watched (kMaxWatched 128); the
     // meter lead's Net is an LED's.
-    REQUIRE(session.analyzer().clipGroup("U1", "A0").has_value());
-    REQUIRE(session.analyzer().clipGroup("U1", "D0").has_value());
-    REQUIRE(session.analyzer().clipGroup("U1", "PHI0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "A0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "D0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "PHI0").has_value());
     for (const char* pin : {"RW", "SYNC", "RES_N", "IRQ_N", "NMI_N"}) {
-        REQUIRE(session.analyzer().clip("U1", pin).has_value());
+        REQUIRE(Clip(session, "U1", pin).has_value());
     }
     CHECK(Clipped(session) == 32);
     REQUIRE(session.analyzer().setGroupTrigger(0, "8000"));
@@ -1088,11 +1176,11 @@ TEST_CASE("session: bw1 with every instrument", "[session][slow]") {
     REQUIRE(session.leds().size() == 48);
 
     // 19 lamp Nets + 32 Clips + 4 Hooks + the probe + the meter = 57 watched (kMaxWatched 128).
-    REQUIRE(session.analyzer().clipGroup("U1", "A0").has_value());
-    REQUIRE(session.analyzer().clipGroup("U1", "D0").has_value());
-    REQUIRE(session.analyzer().clipGroup("U1", "PHI0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "A0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "D0").has_value());
+    REQUIRE(ClipGroup(session, "U1", "PHI0").has_value());
     for (const char* pin : {"RW", "SYNC", "RES_N", "IRQ_N", "NMI_N"}) {
-        REQUIRE(session.analyzer().clip("U1", pin).has_value());
+        REQUIRE(Clip(session, "U1", pin).has_value());
     }
     CHECK(Clipped(session) == 32);
     REQUIRE(session.analyzer().setGroupTrigger(0, "1F1F"));  // SCANDS
@@ -1148,10 +1236,10 @@ TEST_CASE("session: bw2001 with every instrument", "[session][slow]") {
     REQUIRE(session.leds().size() == 1);  // DS1
 
     // The 6502's address and data buses and its control pins: 32 Clips.
-    REQUIRE(session.analyzer().clipGroup("UF3", "A0").has_value());
-    REQUIRE(session.analyzer().clipGroup("UF3", "D0").has_value());
+    REQUIRE(ClipGroup(session, "UF3", "A0").has_value());
+    REQUIRE(ClipGroup(session, "UF3", "D0").has_value());
     for (const char* pin : {"RW", "PHI2", "RES_N", "IRQ_N", "NMI_N", "SYNC", "RDY", "SO"}) {
-        REQUIRE(session.analyzer().clip("UF3", pin).has_value());
+        REQUIRE(Clip(session, "UF3", pin).has_value());
     }
     CHECK(Clipped(session) == 32);
     REQUIRE(session.scope().hook("UC9", "QD").has_value());  // CLK1M
@@ -1190,13 +1278,13 @@ TEST_CASE("session: bw80 with every instrument", "[session][slow]") {
 
     // The Z80's address and data buses and its strobes, the memory side of the data bus (MD0-MD7,
     // the drawing's D0'-D7', at the ROM), then the rest of the Board: 64 Clips (P6o).
-    REQUIRE(session.analyzer().clipGroup("IC1", "A0").has_value());
-    REQUIRE(session.analyzer().clipGroup("IC1", "D0").has_value());
+    REQUIRE(ClipGroup(session, "IC1", "A0").has_value());
+    REQUIRE(ClipGroup(session, "IC1", "D0").has_value());
     for (const char* pin :
          {"M1_N", "MREQ_N", "IORQ_N", "RD_N", "WR_N", "RFSH_N", "HALT_N", "INT_N"}) {
-        REQUIRE(session.analyzer().clip("IC1", pin).has_value());
+        REQUIRE(Clip(session, "IC1", pin).has_value());
     }
-    const auto memory = session.analyzer().clipGroup("IC2", "O0");
+    const auto memory = ClipGroup(session, "IC2", "O0");
     REQUIRE(memory.has_value());
     REQUIRE(memory->group.has_value());
     CHECK(session.analyzer().groups()[*memory->group].channels.size() == 8);
@@ -1234,12 +1322,12 @@ TEST_CASE("session: ball with every instrument", "[session][slow]") {
     REQUIRE(session.tv() != nullptr);
 
     for (const char* pin : {"QA", "QB", "QC", "QD"}) {
-        REQUIRE(session.analyzer().clip("U23", pin).has_value());
+        REQUIRE(Clip(session, "U23", pin).has_value());
     }
-    REQUIRE(session.analyzer().clip("U26", "1Q").has_value());
-    REQUIRE(session.analyzer().clip("U26", "2Q_N").has_value());
-    REQUIRE(session.analyzer().clip("U25", "1Y").has_value());
-    REQUIRE(session.analyzer().clip("U25", "2Y").has_value());
+    REQUIRE(Clip(session, "U26", "1Q").has_value());
+    REQUIRE(Clip(session, "U26", "2Q_N").has_value());
+    REQUIRE(Clip(session, "U25", "1Y").has_value());
+    REQUIRE(Clip(session, "U25", "2Y").has_value());
     REQUIRE(session.scope().hook("U19", "RCO").has_value());
     REQUIRE(session.scope().hook("U24", "3Y").has_value());
     const auto ball = session.padLead("U24", "3Y");
@@ -1270,7 +1358,7 @@ TEST_CASE("session: tennis with every instrument", "[session][slow]") {
 
     for (const char* chip : {"U48", "U49"}) {
         for (const char* pin : {"QA", "QB", "QC", "QD"}) {
-            REQUIRE(session.analyzer().clip(chip, pin).has_value());
+            REQUIRE(Clip(session, chip, pin).has_value());
         }
     }
     REQUIRE(session.scope().hook("U53", "SA").has_value());
@@ -1349,11 +1437,11 @@ TEST_CASE("session: typewriter with every instrument", "[session][slow]") {
     CHECK(session.inputs().keyboards() == std::vector<std::string>{"J3"});
 
     for (const char* pin : {"O1", "O2", "O3", "O4", "O5"}) {
-        REQUIRE(session.analyzer().clip("U23", pin).has_value());
+        REQUIRE(Clip(session, "U23", pin).has_value());
     }
-    REQUIRE(session.analyzer().clip("U16", "OUT").has_value());
-    REQUIRE(session.analyzer().clip("U24", "SH_LD_N").has_value());
-    REQUIRE(session.analyzer().clip("U24", "QH").has_value());
+    REQUIRE(Clip(session, "U16", "OUT").has_value());
+    REQUIRE(Clip(session, "U24", "SH_LD_N").has_value());
+    REQUIRE(Clip(session, "U24", "QH").has_value());
     REQUIRE(session.scope().hook("U1", "RCO").has_value());
     REQUIRE(session.scope().hook("U15", "2Y").has_value());  // PHI2_N
     const auto pixels = session.padLead("U24", "QH");
@@ -1382,11 +1470,11 @@ TEST_CASE("session: message with every instrument", "[session][slow]") {
     REQUIRE(session.tv() != nullptr);
 
     for (const char* pin : {"O1", "O2", "O3", "O4", "O5"}) {
-        REQUIRE(session.analyzer().clip("U15", pin).has_value());
+        REQUIRE(Clip(session, "U15", pin).has_value());
     }
-    REQUIRE(session.analyzer().clip("U14", "O0").has_value());
-    REQUIRE(session.analyzer().clip("U16", "SH_LD_N").has_value());
-    REQUIRE(session.analyzer().clip("U16", "QH").has_value());
+    REQUIRE(Clip(session, "U14", "O0").has_value());
+    REQUIRE(Clip(session, "U16", "SH_LD_N").has_value());
+    REQUIRE(Clip(session, "U16", "QH").has_value());
     REQUIRE(session.scope().hook("U1", "RCO").has_value());
     REQUIRE(session.scope().hook("U16", "CLK").has_value());
     const auto pixels = session.padLead("U16", "QH");
@@ -1414,12 +1502,12 @@ TEST_CASE("session: knob meter with every instrument", "[session][slow]") {
     CHECK(session.inputs().knobs() == std::vector<std::string>{"J2"});
 
     for (const char* pin : {"A", "B", "C", "D"}) {
-        REQUIRE(session.analyzer().clip("U12", pin).has_value());
+        REQUIRE(Clip(session, "U12", pin).has_value());
     }
-    REQUIRE(session.analyzer().clip("J2", "1").has_value());
-    REQUIRE(session.analyzer().clip("J2", "2").has_value());
-    REQUIRE(session.analyzer().clip("U6", "2Y").has_value());
-    REQUIRE(session.analyzer().clip("U6", "1Y").has_value());
+    REQUIRE(Clip(session, "J2", "1").has_value());
+    REQUIRE(Clip(session, "J2", "2").has_value());
+    REQUIRE(Clip(session, "U6", "2Y").has_value());
+    REQUIRE(Clip(session, "U6", "1Y").has_value());
     REQUIRE(session.scope().hook("U8", "QA").has_value());
     REQUIRE(session.scope().hook("U5", "QB").has_value());
     const auto pulse = session.padLead("J2", "2");

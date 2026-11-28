@@ -56,14 +56,23 @@ struct ScenePad {
     bool operator==(const ScenePad&) const = default;
 };
 
-// What a link or a panel points at on the Board: one part (and maybe its pad), a run of parts
-// (a manual's `U1`–`U5`), a Net (a manual's `C19`, P6i) or a range of one part's pins (a
-// sheet's `A`–`D`, P8j).
+// What a link or a panel points at on the Board: one part, its pin or one of its Pin Groups
+// (P8m: a sheet's `A-D`), a run of parts (a manual's `U1`–`U5`), or a Net (a manual's `C19`, P6i).
 struct BoardTarget {
     std::vector<std::size_t> components;  // one part, or a run's parts; empty for a Net
-    std::optional<std::size_t> pad;       // with one part
-    std::optional<NetId> net;             // a Net link
-    std::vector<std::size_t> pads;        // a range of one part's pins (P8j): ringed, no Net lit
+    // With one part: a pin, or a Pin Group's pads in bit order (ringed, no Net lit).
+    std::vector<std::size_t> pads;
+    std::optional<NetId> net;  // a Net link
+    std::string group;         // the Pin Group's name (P8m); "" for a pin
+
+    // The one pad, when there is exactly one.
+    std::optional<std::size_t> pin() const {
+        return pads.size() == 1 ? std::optional(pads.front()) : std::nullopt;
+    }
+    static BoardTarget Part(std::size_t component) { return {{component}, {}, std::nullopt, ""}; }
+    static BoardTarget Pin(std::size_t component, std::size_t pad) {
+        return {{component}, {pad}, std::nullopt, ""};
+    }
 };
 
 // The drawn Board (with cracks) labelled from the design Netlist and the fault-free Copper:

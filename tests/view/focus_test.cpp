@@ -120,10 +120,10 @@ TEST_CASE("focus: an instrument is not put away behind the focus's back", "[view
 }
 
 TEST_CASE("focus: a link to the Board measures or frames", "[view]") {
-    const BoardTarget pin{{3}, 7, std::nullopt, {}};
-    const BoardTarget part{{3}, std::nullopt, std::nullopt, {}};
-    const BoardTarget run{{3, 4}, std::nullopt, std::nullopt, {}};
-    const BoardTarget net{{}, std::nullopt, NetId{2}, {}};
+    const BoardTarget pin = BoardTarget::Pin(3, 7);
+    const BoardTarget part = BoardTarget::Part(3);
+    const BoardTarget run{{3, 4}, {}, std::nullopt, ""};
+    const BoardTarget net{{}, {}, NetId{2}, ""};
     CHECK(RouteLink(Owner::Probe, pin, false, false) == LinkAction::Measure);
     CHECK(RouteLink(Owner::Scope, pin, false, false) == LinkAction::Measure);
     CHECK(RouteLink(Owner::Meter, pin, false, false) == LinkAction::Measure);
@@ -133,4 +133,31 @@ TEST_CASE("focus: a link to the Board measures or frames", "[view]") {
     CHECK(RouteLink(Owner::Probe, part, false, false) == LinkAction::FrameAndSelect);
     CHECK(RouteLink(Owner::Probe, run, false, false) == LinkAction::Frame);
     CHECK(RouteLink(Owner::Probe, net, false, false) == LinkAction::Frame);
+}
+
+TEST_CASE("focus: a link's set to every owner", "[view]") {
+    // P8m: a pin or a Pin Group from a page; no owner given one does nothing with it.
+    const BoardTarget pin = BoardTarget::Pin(3, 7);
+    const BoardTarget group{{3}, {7, 8, 9}, std::nullopt, "A-C"};
+    for (const Owner owner : {Owner::Probe, Owner::Puller, Owner::Iron, Owner::Cutters, Owner::Wire,
+                              Owner::Pencil, Owner::Analyzer, Owner::Scope, Owner::Meter}) {
+        INFO(static_cast<int>(owner));
+        CHECK_FALSE(SetRefusal(owner, 1));
+        if (!Measures(owner)) {  // a Board tool: a link frames and selects
+            CHECK(RouteLink(owner, pin, false, false) == LinkAction::FrameAndSelect);
+            CHECK(RouteLink(owner, group, false, false) == LinkAction::FrameAndSelect);
+            continue;
+        }
+        CHECK(RouteLink(owner, pin, false, false) == LinkAction::Measure);
+        CHECK(RouteLink(owner, group, true, false) == LinkAction::FrameAndSelect);  // Cmd
+        CHECK(RouteLink(owner, group, false, true) == LinkAction::Frame);           // double-click
+        if (owner == Owner::Analyzer) {                                             // clips the set
+            CHECK(RouteLink(owner, group, false, false) == LinkAction::Measure);
+            CHECK_FALSE(SetRefusal(owner, 3));
+        } else {  // one pin at a time: refused and framed
+            CHECK(RouteLink(owner, group, false, false) == LinkAction::MeasureAndFrame);
+            CHECK(SetRefusal(owner, 3).has_value());
+        }
+    }
+    CHECK(SetRefusal(Owner::Scope, 2) == "Hook: one pin at a time");
 }

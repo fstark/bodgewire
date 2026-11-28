@@ -93,15 +93,13 @@ void DrawSpans(std::span<const Span> spans, const BoardScene* scene, const LinkC
                 target.components.push_back(*component);
             }
         }
-        if (link->set && target.components.size() == 1 && link->set->pins.size() > 1) {
-            // a Pin Group (P8m): its pads, no one pad
+        if (link->set && target.components.size() == 1) {  // a pin or a Pin Group (P8m)
             for (const std::string& number : link->set->pins) {
                 if (const auto pad = scene->padIndex(target.components.front(), number)) {
                     target.pads.push_back(*pad);
                 }
             }
-        } else if (link->set && target.components.size() == 1) {
-            target.pad = scene->padIndex(target.components.front(), link->set->pins.front());
+            target.group = link->set->name;
         }
         if (target.components.empty() && !target.net) {
             continue;  // a part not on the Board

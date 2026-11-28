@@ -505,10 +505,13 @@ std::optional<Bounds> BoardScene::boundsOf(const BoardTarget& target,
                 add(board_.vias[v].position);
             }
         }
-    } else if (target.pad && target.components.size() == 1) {
-        const Point p = board_.components[target.components.front()].pads[*target.pad].position;
-        add({p.x - padMargin, p.y - padMargin});
-        add({p.x + padMargin, p.y + padMargin});
+    } else if (!target.pads.empty() && target.components.size() == 1) {
+        // A pin, or a Pin Group's pins (P8m): their pads, not the chip.
+        for (const std::size_t pad : target.pads) {
+            const Point p = board_.components[target.components.front()].pads[pad].position;
+            add({p.x - padMargin, p.y - padMargin});
+            add({p.x + padMargin, p.y + padMargin});
+        }
     } else {
         for (const std::size_t k : target.components) {
             for (const Point p : courtyard(k)) {

@@ -642,7 +642,7 @@ bool AnalyzerWindow::draw(bool& open, Session& session) {
 
     // Rows: each its lane, its plate's text and keys. The top rows' boxes (a group's without its
     // members) are a dragged plate's targets.
-    std::optional<std::size_t> unclipChannel, unclipGroup;
+    std::optional<AnalyzerRow> unclipRow;
     std::optional<std::pair<std::size_t, std::size_t>> dropAt;  // a dragged plate: from, to
     std::vector<Box> topBoxes;
     std::vector<std::string> topNames;
@@ -832,11 +832,7 @@ bool AnalyzerWindow::draw(bool& open, Session& session) {
             ImGui::SetCursorScreenPos(
                 {closeX - 2, top + (rowHeight - std::max(kPlateKey, rowHeight)) / 2});
             if (ImGui::InvisibleButton("##unclip", {kPlateKey, std::max(kPlateKey, rowHeight)})) {
-                if (isGroup) {
-                    unclipGroup = *row.group;
-                } else {
-                    unclipChannel = row.channel;
-                }
+                unclipRow = AnalyzerRow{isGroup ? row.group : std::nullopt, row.channel};
             }
             ImGui::SetItemTooltip(isGroup ? "unclip the whole group" : "unclip");
             const ImVec2 xMin{closeX, cy - kCloseKey / 2},
@@ -941,10 +937,8 @@ bool AnalyzerWindow::draw(bool& open, Session& session) {
         setup.setSettings(settings);
     }
     // After the drawing: an unclip, a group, an ungroup or a move changes the rows.
-    if (unclipChannel) {
-        setup.unclip(*unclipChannel);
-    } else if (unclipGroup) {
-        setup.unclipGroup(*unclipGroup);
+    if (unclipRow) {
+        setup.unclip(*unclipRow);
     } else if (groupNow) {
         std::vector<std::size_t> picked;  // in row order, the top row most significant
         for (const Row& row : list_) {

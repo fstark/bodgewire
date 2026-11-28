@@ -158,17 +158,17 @@ void DrawPinSymbol(ImDrawList& list, float edge, float y, float side, const PinL
 void PinHits(bool clicked, const PinRow& row, std::size_t component, const Sheet& datasheet,
              TargetHits& hits) {
     if (clicked && row.pad) {
-        hits.clicked = BoardTarget{{component}, row.pad, std::nullopt, {}};
+        hits.clicked = BoardTarget::Pin(component, *row.pad);
     }
     // Held down on it, not dragged nor slid off (P8g: the meter measures it meanwhile).
     const ImGuiIO& io = ImGui::GetIO();
     if (row.pad && ImGui::IsItemActive() && ImGui::IsItemHovered() && !PressCancelled() &&
         io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] <
             io.MouseDragThreshold * io.MouseDragThreshold) {
-        hits.held = BoardTarget{{component}, row.pad, std::nullopt, {}};
+        hits.held = BoardTarget::Pin(component, *row.pad);
     }
     if (ImGui::IsItemHovered() && row.pad) {
-        hits.hovered = BoardTarget{{component}, row.pad, std::nullopt, {}};
+        hits.hovered = BoardTarget::Pin(component, *row.pad);
         std::string tip = std::format("pin {} \u00b7 {}", row.number, row.name);
         if (!row.net.empty() && row.net != "-") {
             tip += " \u00b7 " + row.net;
@@ -210,7 +210,7 @@ void ShowButton(const PinRow& row, std::size_t component, TargetHits& hits, floa
     }
     ImGui::PushID(row.number.c_str());
     if (ImGui::Button("##show", size)) {
-        hits.clicked = BoardTarget{{component}, row.pad, std::nullopt, {}};
+        hits.clicked = BoardTarget::Pin(component, *row.pad);
         hits.frame = true;
     }
     if (ImGui::IsItemHovered()) {
@@ -419,7 +419,7 @@ void ChipPanel::remember(const TargetHits& hits, std::size_t component) {
     const auto& hovered = hits.hovered;
     hoveredPad_ =
         hovered && hovered->components.size() == 1 && hovered->components.front() == component
-            ? hovered->pad
+            ? hovered->pin()
             : std::nullopt;
 }
 
@@ -435,7 +435,7 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
     {
         TextFlow flow;
         const TextFlow::Result link = flow.text(reference, kPageLink, true);
-        const BoardTarget chip{{component}, std::nullopt, std::nullopt, {}};
+        const BoardTarget chip = BoardTarget::Part(component);
         if (link.hovered) {
             hits.hovered = chip;
         }

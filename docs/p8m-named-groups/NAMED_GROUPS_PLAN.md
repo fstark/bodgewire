@@ -6,8 +6,8 @@ Spec: [NAMED_GROUPS.md](NAMED_GROUPS.md). Design: [NAMED_GROUPS_DESIGN.md](NAMED
 
 | Phase | Description | Commit |
 |---|---|---|
-| 1 | Groups named, ranges gone: the sheets, the manual layer, the analyzer's names | (this commit) |
-| 2 | The Pin Set from every click to every tool | |
+| 1 | Groups named, ranges gone: the sheets, the manual layer, the analyzer's names | `059e636` |
+| 2 | The Pin Set from every click to every tool | (this commit) |
 | 3 | Units on the hover | |
 | 4 | Docs, screenshots, the full release suite | |
 
@@ -54,3 +54,4 @@ Fence: the full release suite; shots viewed. Commit: `docs: P8m done, names in t
 
 - Review (2026-11-28), must-fixes folded into the docs: `main.cpp`'s `PinBullet` and `board_scene_test.cpp`'s literals in the files; `R` and `C` (no pin names) unchecked; phase 1's fence the full release suite; AGENTS.md's helper list; the fill's Pins rule as the user chose (whole groups by name); `--group`'s nullopt; one phase-2 regex; the old-notation test cases named per phase. Shoulds taken: `bench` dropped from the regex, the web build in phase 1, `PinSet::pins` numbers, the tautological every-link case dropped, the Shift-on-a-loose-pin change in the spec, `boundsOf` on pads, `U2` for the BW-1's port B, the Board shot, STYLE.md, a speed line, the session group cases under debug in phase 1.
 - Phase 1 (2026-11-28): as designed. The fill rewrote 59 sheets (336 lines); by hand, the 6520's `RS1 RS0` (the register select `RS0-RS1`, the table's digits explained) and the 6530's `A1 A0` twice (`A1` and `A0`). Prose ranges that were no group became `X` to `Y` (2513, 6530, 74145, 74LS90, 74LS93); the `Pins` heads written out are those with their own words (2513's line and character, EXPANSION's pads, IEEE488's halves, the NC and GND runs, 6530's `PB0`–`PB5`, 74LS90's `QB`–`QD`). `chip_panel.cpp` passes a `Sheet` (the sheet and its names) to its rows for `PinBullet`. Checks: the full release suite (1762 passed in 81 s); debug `-R "^(manual: |session: (clip|group|unclip|hand|no group))"` (34); the web preset built; the Counter's U5 page shot viewed (scrolled by a scripted drag: `A-D` and `QA-QD` links in prose and Pins).
+- Phase 2 (2026-11-28): as designed. The private single-pin paths are `clipOne` and `unclipChannel`; the session tests reach the set API through three local helpers (`Clip`, `ClipGroup`, `Unclip`), and `session: clip a group` now finds `first` on bit 0. A set of several with no name (a hand-written one) is named by its reference alone. Checks: release `-R "manual|session|focus|board scene"` (111), then the full release suite (1765 passed in 78 s); debug `-R "^(focus|board scene|session): (clip|group|unclip|hand|no group|a set|Shift|a link|what a target)"` (18); the web preset built; shots viewed: the Counter's U5 page with `QA-QD` tapped under the analyzer (one Channel Group, four tags `1`) and under the probe (`Probe: one pin at a time`, the four pads framed), the BW-1 with `--group U2.PB0,U5.14` (plates `U2 PB0-PB5,PB7` reading 7D, `U5 A0-A9`).

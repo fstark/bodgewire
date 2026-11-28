@@ -969,8 +969,8 @@ void BoardView::drawBoard(ImDrawList& list, const Viewport& viewport, ImVec2 ori
         }
     }
     // Parts a manual link points at (one part or a run, P6i): outlined while it is hovered; a
-    // range of pins (a sheet's `A`–`D`, P8j): its pads ringed below instead.
-    if (hoverTarget_ && !hoverTarget_->pad && hoverTarget_->pads.empty()) {
+    // pin or a Pin Group (a sheet's `A-D`, P8j, P8m): its pads ringed below instead.
+    if (hoverTarget_ && hoverTarget_->pads.empty()) {
         for (const std::size_t k : hoverTarget_->components) {
             DrawUseSelection(list, look, *scene_, k, kHighlight);
         }
@@ -991,9 +991,6 @@ void BoardView::drawBoard(ImDrawList& list, const Viewport& viewport, ImVec2 ori
             list.AddCircle(map(pads[p].position), std::max(half.x, half.y) + 3, kHighlight, 0,
                            2.0f);
         };
-        if (hoverTarget_->pad) {
-            ring(*hoverTarget_->pad);
-        }
         for (const std::size_t p : hoverTarget_->pads) {
             ring(p);
         }
@@ -1029,7 +1026,7 @@ void BoardView::drawBoard(ImDrawList& list, const Viewport& viewport, ImVec2 ori
             const auto& pads = board.components[k].pads;
             for (std::size_t p = 0; p < pads.size(); ++p) {
                 const bool ranged = std::ranges::find(target.pads, p) != target.pads.end();
-                if (target.pads.empty() ? !target.pad || target.pad == p : ranged) {
+                if (target.pads.empty() || ranged) {
                     ring(pads[p]);
                 }
             }
@@ -1038,10 +1035,10 @@ void BoardView::drawBoard(ImDrawList& list, const Viewport& viewport, ImVec2 ori
         flash_.reset();
     }
     if (const auto component = pointedComponent()) {
-        const bool pad = hoverTarget_ && hoverTarget_->pad &&
+        const bool pad = hoverTarget_ && hoverTarget_->pin() &&
                          hoverTarget_->components.size() == 1 &&
                          hoverTarget_->components.front() == *component;
-        DrawPinNames(list, map, *scene_, *component, pad ? hoverTarget_->pad : std::nullopt);
+        DrawPinNames(list, map, *scene_, *component, pad ? hoverTarget_->pin() : std::nullopt);
     }
     const float wireWidth = std::max(kWireMinPx, map.pixels(kWireWidth));
     const float wireBlob = std::max(kBlobMinPx, map.pixels(kBlobRadius / 2));
@@ -1262,8 +1259,8 @@ void BoardView::draw(ImVec2 size) {
         hoverTarget_ = outside;
         if (outside->net) {
             highlight_ = outside->net;
-        } else if (outside->pad && !outside->components.empty()) {
-            highlight_ = scene_->padNet(outside->components.front(), *outside->pad);
+        } else if (outside->pin() && !outside->components.empty()) {
+            highlight_ = scene_->padNet(outside->components.front(), *outside->pin());
         } else {
             highlight_.reset();
         }
@@ -1578,7 +1575,7 @@ void BoardView::input(ImVec2 origin) {
         const Hit& hit = picked->hit;
         highlight_ = scene_->netOf(hit);
         if (hit.kind == HitKind::Pad) {
-            hoverTarget_ = BoardTarget{{hit.component}, hit.index, std::nullopt, {}};
+            hoverTarget_ = BoardTarget::Pin(hit.component, hit.index);
             hovered_ = hit.component;
         } else if (hit.kind == HitKind::Component) {
             hovered_ = hit.component;
@@ -1605,8 +1602,7 @@ void BoardView::input(ImVec2 origin) {
 
 void BoardView::frameChip(std::size_t component) {
     select(component);
-    if (const auto box = scene_->boundsOf(BoardTarget{{component}, std::nullopt, std::nullopt, {}},
-                                          kFocusPadMargin)) {
+    if (const auto box = scene_->boundsOf(BoardTarget::Part(component), kFocusPadMargin)) {
         needFit_ = false;
         viewport_.frameUpTo(*box, kFrameShare, kFramePitchPx / 2.54);
     }
@@ -1667,7 +1663,7 @@ void BoardView::focus(BoardTarget target) {
         minPixelsPerMm = smallest > 0 ? kFocusPadMinPx / (static_cast<double>(smallest) / 1e6) : 0;
     }
     needFit_ = false;
-    viewport_.frame(*box, target.pad ? 0.3 : 0.5, minPixelsPerMm);
+    viewport_.frame(*box, target.pads.empty() ? 0.5 : 0.3, minPixelsPerMm);
     flash_ = Flash{std::move(target), std::chrono::steady_clock::now() + kFlashTime};
 }
 
@@ -1677,10 +1673,10 @@ void BoardView::route(const TargetHits& hits) {
     }
     // A pin link held with the meter in hand (P8g): the pin measured until it is let go.
     if (const auto& held = hits.held; held && scene_ && owner_ == Owner::Meter &&
-                                      held->components.size() == 1 && held->pad && !held->net) {
+                                      held->components.size() == 1 && held->pin() && !held->net) {
         const std::size_t k = held->components.front();
-        const Point at = scene_->board().components[k].pads[*held->pad].position;
-        linkPress_ = {Pick{{HitKind::Pad, k, *held->pad}, active_, at}, ImGui::GetFrameCount()};
+        const Point at = scene_->board().components[k].pads[*held->pin()].position;
+        linkPress_ = {Pick{{HitKind::Pad, k, *held->pin()}, active_, at}, ImGui::GetFrameCount()};
         flash_ = Flash{*held, std::chrono::steady_clock::now() + kFlashTime};
     }
     if (!hits.clicked || !scene_) {
@@ -1688,14 +1684,26 @@ void BoardView::route(const TargetHits& hits) {
     }
     const BoardTarget& target = *hits.clicked;
     const ImGuiIO& io = ImGui::GetIO();
-    switch (RouteLink(owner_, target, hits.frame || io.KeyCtrl || io.KeySuper,
-                      io.MouseClickedLastCount[ImGuiMouseButton_Left] >= 2)) {
-    case LinkAction::Measure: {
+    const LinkAction action = RouteLink(owner_, target, hits.frame || io.KeyCtrl || io.KeySuper,
+                                        io.MouseClickedLastCount[ImGuiMouseButton_Left] >= 2);
+    switch (action) {
+    case LinkAction::Measure:
+    case LinkAction::MeasureAndFrame: {  // a pin or a Pin Group (P8m), as a set
         const std::size_t k = target.components.front();
-        const Point at = scene_->board().components[k].pads[*target.pad].position;
-        click_ = BoardClick{at, active_,     Pick{{HitKind::Pad, k, *target.pad}, active_, at},
+        const BoardComponent& part = scene_->board().components[k];
+        const std::size_t first = target.pads.front();
+        const Point at = part.pads[first].position;
+        click_ = BoardClick{at, active_,     Pick{{HitKind::Pad, k, first}, active_, at},
                             k,  io.KeyShift, true};
-        flash_ = Flash{target, std::chrono::steady_clock::now() + kFlashTime};
+        click_->set = PinSet{part.reference, {}, target.group};
+        for (const std::size_t pad : target.pads) {
+            click_->set->pins.push_back(part.pads[pad].number);
+        }
+        if (action == LinkAction::MeasureAndFrame) {  // refused by the tool: its pins shown
+            focus(target);
+        } else {
+            flash_ = Flash{target, std::chrono::steady_clock::now() + kFlashTime};
+        }
         break;
     }
     case LinkAction::FrameAndSelect:

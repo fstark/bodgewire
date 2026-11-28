@@ -15,6 +15,18 @@ bool SamePin(const PinRef& a, const PinRef& b) {
     return a.reference == b.reference && a.pin == b.pin;
 }
 
+// The pins a click names (P8m): a link's set, else the pick's pad alone; nullopt off a pad.
+std::optional<PinSet> PinsClicked(const BoardClick& click, const Board& board) {
+    if (click.set) {
+        return click.set;
+    }
+    if (!click.pick || click.pick->hit.kind != HitKind::Pad) {
+        return std::nullopt;
+    }
+    const BoardComponent& part = board.components[click.pick->hit.component];
+    return PinSet{part.reference, {part.pads[click.pick->hit.index].number}, ""};
+}
+
 // The same two pins, either way round.
 template <class Ends>
 bool SameEnds(const Ends& x, const Ends& y) {
@@ -60,6 +72,11 @@ std::optional<RepairPlan> ToolClick(Owner owner, const BoardClick& click, Sessio
                                     const std::function<void(std::string)>& refuse) {
     const auto& pick = click.pick;
     std::optional<RepairPlan> plan;  // a tool that needs the power off (P6o)
+    const std::optional<PinSet> pins = PinsClicked(click, *session.drawnBoard());
+    if (const auto refusal = pins ? SetRefusal(owner, pins->pins.size()) : std::nullopt) {
+        refuse(*refusal);  // a Pin Group's link to a tool taking one pin (P8m)
+        return plan;
+    }
     switch (owner) {
     case Owner::Probe:
         if (!pick) {
@@ -161,20 +178,16 @@ std::optional<RepairPlan> ToolClick(Owner owner, const BoardClick& click, Sessio
             refuse(std::format("{}: attaches to pins only", isClip ? "Clip" : "Hook"));
             break;
         }
-        if (isClip) {
-            const auto channel = session.analyzer().clipAt(part.reference, pin);
-            const auto group = channel ? session.analyzer().groupOf(*channel) : std::nullopt;
-            if (channel && click.shift && group) {
-                session.analyzer().unclipGroup(*group);
-            } else if (channel) {
-                session.analyzer().unclip(*channel);
-            } else if (click.shift) {
-                if (const auto clipped = session.analyzer().clipGroup(part.reference, pin);
-                    !clipped) {
-                    refuse("Clip: " + clipped.error());
-                }
-            } else if (!session.analyzer().clip(part.reference, pin)) {
-                refuse(std::format("Clip: all {} channels used", kChannels));
+        if (isClip) {  // the set clicked (P8m); Shift or BUS: a pin's Pin Group
+            AnalyzerSetup& analyzer = session.analyzer();
+            PinSet set = *pins;
+            if (click.shift && set.pins.size() == 1) {
+                set = analyzer.pinGroupOf(set.reference, set.pins.front()).value_or(set);
+            }
+            if (analyzer.clipped(set)) {
+                analyzer.unclip(set);
+            } else if (const auto clipped = analyzer.clip(set); !clipped) {
+                refuse("Clip: " + clipped.error());
             }
         } else {
             if (const auto channel = session.scope().hookAt(part.reference, pin)) {
@@ -205,8 +218,8 @@ std::optional<RepairPlan> ToolClick(Owner owner, const BoardClick& click, Sessio
                 session.meter().unclip();
             }  // elsewhere: the red Lead's press measured
         } else {
-            session.meter().clip(
-                {pick->contact, pick->layer, LeadLabel(*boardView.scene(), pick->hit, pick->layer)});
+            session.meter().clip({pick->contact, pick->layer,
+                                  LeadLabel(*boardView.scene(), pick->hit, pick->layer)});
         }
         break;
     }

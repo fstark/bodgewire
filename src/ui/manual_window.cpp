@@ -550,10 +550,10 @@ TargetHits ManualWindows::index(const BoardScene* scene) {
             }
             if (const auto component = scene->componentIndex(reference)) {
                 if (link.hovered) {
-                    hits.hovered = BoardTarget{{*component}, std::nullopt, std::nullopt, {}};
+                    hits.hovered = BoardTarget::Part(*component);
                 }
                 if (link.clicked) {
-                    hits.clicked = BoardTarget{{*component}, std::nullopt, std::nullopt, {}};
+                    hits.clicked = BoardTarget::Part(*component);
                 }
             }
         }

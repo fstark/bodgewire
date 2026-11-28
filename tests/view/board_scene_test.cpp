@@ -410,20 +410,27 @@ TEST_CASE("board scene: what a target frames", "[view]") {
     const std::size_t u1 = *scene.componentIndex("U1");
     const std::size_t qa = *scene.padIndex(u1, "QA");
     const Point at = scene.board().components[u1].pads[qa].position;
-    const auto pad = scene.boundsOf({{u1}, qa, std::nullopt, {}}, 1'000'000);
+    const auto pad = scene.boundsOf(BoardTarget::Pin(u1, qa), 1'000'000);
     REQUIRE(pad.has_value());
     CHECK(pad->min == Point{at.x - 1'000'000, at.y - 1'000'000});
     CHECK(pad->max == Point{at.x + 1'000'000, at.y + 1'000'000});
-    const auto net = scene.boundsOf({{}, std::nullopt, scene.padNet(u1, qa), {}}, 0);
+    const auto net = scene.boundsOf({{}, {}, scene.padNet(u1, qa), ""}, 0);
     REQUIRE(net.has_value());
     CHECK(net->min.x <= at.x);
     CHECK(net->max.x >= at.x);
     CHECK(net->max.x - net->min.x > 0);  // H0 runs to U13
-    const auto part = scene.boundsOf({{u1}, std::nullopt, std::nullopt, {}}, 0);
+    const auto part = scene.boundsOf(BoardTarget::Part(u1), 0);
     REQUIRE(part.has_value());
     CHECK(part->min.x < at.x);
     CHECK(part->max.x > at.x);
     CHECK(scene.smallestPad(u1) > 0);
+    // A Pin Group (P8m): the box of its pads, inside the chip's.
+    const std::size_t qd = *scene.padIndex(u1, "QD");
+    const Point end = scene.board().components[u1].pads[qd].position;
+    const auto group = scene.boundsOf({{u1}, {qa, qd}, std::nullopt, "QA-QD"}, 0);
+    REQUIRE(group.has_value());
+    CHECK(group->min == Point{std::min(at.x, end.x), std::min(at.y, end.y)});
+    CHECK(group->max == Point{std::max(at.x, end.x), std::max(at.y, end.y)});
 }
 
 TEST_CASE("board scene: componentAt", "[view]") {

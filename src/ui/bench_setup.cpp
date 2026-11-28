@@ -37,11 +37,12 @@ std::expected<void, std::string> ApplyBenchOptions(Session& session, const Bench
         const auto trigger = colon == std::string::npos
                                  ? std::optional(TriggerCondition::Any)
                                  : ParseTrigger(std::string_view(item).substr(colon + 1));
-        const auto channel = pin ? session.analyzer().clip(pin->reference, pin->pin) : std::nullopt;
-        if (!trigger || !channel) {
+        const auto clipped = pin ? session.analyzer().clip(PinSet{pin->reference, {pin->pin}, ""})
+                                 : std::unexpected(std::string("no such pin"));
+        if (!trigger || !clipped) {
             return std::unexpected(std::format("unknown pin '{}'", item));
         }
-        analyzer.trigger[*channel] = *trigger;
+        analyzer.trigger[clipped->first] = *trigger;
     }
     if (!options.clip.empty() || !options.group.empty()) {
         session.analyzer().setSettings(analyzer);
@@ -49,9 +50,10 @@ std::expected<void, std::string> ApplyBenchOptions(Session& session, const Bench
     for (const std::string& item : options.group) {
         const std::size_t colon = item.find(':');
         const auto pin = ParsePinRef(std::string_view(item).substr(0, colon));
-        const auto clipped =
-            pin ? std::optional(session.analyzer().clipGroup(pin->reference, pin->pin))
-                : std::nullopt;
+        // The pin's Pin Group (P8m); nullopt (no Machine, an unknown pin): a bad group.
+        const auto set =
+            pin ? session.analyzer().pinGroupOf(pin->reference, pin->pin) : std::nullopt;
+        const auto clipped = set ? std::optional(session.analyzer().clip(*set)) : std::nullopt;
         const bool ok = clipped && *clipped &&
                         (colon == std::string::npos ||
                          ((*clipped)->group && session.analyzer().setGroupTrigger(

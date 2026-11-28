@@ -93,6 +93,9 @@ struct BoardClick {
     std::optional<Pick> from = {};
     bool finger = false;  // the pointer was a finger's (P8f)
     bool loupe = false;   // released from the loupe: its target was shown
+    // A link's pins (P8m): its pin or Pin Group as a set (`pick` on its first pad); nullopt for a
+    // click on the Board, whose pin is the pick's pad.
+    std::optional<PinSet> set = {};
 };
 
 // The Multimeter's press (P8g): the copper it began on and what is under it now (nullopt: off

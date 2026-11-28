@@ -26,12 +26,32 @@ BenchObject ObjectOf(Owner instrument) {
 }
 
 LinkAction RouteLink(Owner owner, const BoardTarget& target, bool frame, bool secondClick) {
-    const bool pin = target.components.size() == 1 && target.pad && !target.net;
-    if (Measures(owner) && pin && !frame) {
-        return secondClick ? LinkAction::Frame : LinkAction::Measure;
+    const bool pins = target.components.size() == 1 && !target.pads.empty() && !target.net;
+    if (Measures(owner) && pins && !frame) {
+        if (secondClick) {
+            return LinkAction::Frame;
+        }
+        return SetRefusal(owner, target.pads.size()) ? LinkAction::MeasureAndFrame
+                                                     : LinkAction::Measure;
     }
     return target.components.size() == 1 && !target.net ? LinkAction::FrameAndSelect
                                                         : LinkAction::Frame;
+}
+
+std::optional<std::string> SetRefusal(Owner owner, std::size_t pins) {
+    if (pins <= 1 || owner == Owner::Analyzer) {
+        return std::nullopt;
+    }
+    switch (owner) {
+    case Owner::Probe:
+        return "Probe: one pin at a time";
+    case Owner::Meter:
+        return "Meter: one pin at a time";
+    case Owner::Scope:
+        return "Hook: one pin at a time";
+    default:
+        return std::nullopt;  // a tool on the Board: a link frames, never reaches it
+    }
 }
 
 bool Focus::out(Owner instrument) const { return out(ObjectOf(instrument)); }
