@@ -324,13 +324,14 @@ TEST_CASE("manual: checks", "[manual]") {
     const std::string sheet = "# 74LS00 \u2014 quad 2-input NAND\n## Function\nNAND.\n## Pins\n"
                               "- `1A`, `2A`, `3A`, `4A`, `1B`, `2B`, `3B`, `4B`: inputs\n- `1Y`, "
                               "`2Y`, `3Y`, `4Y`: outputs\n";
-    const std::string groups = "## Groups\n- `1A-1B` = `1A` `1B`: inputs of gate 1\n";
+    const std::string groups =
+        "## Groups\n- `1A-1B` = `1A` `1B`: inputs of gate 1\n## Units\nNone.\n";
     CHECK(Messages(CheckDatasheet(ParseMarkdown(sheet + groups), "d.md", ls00)) ==
           std::vector<std::string>{"0: Pins: missing GND", "0: Pins: missing VCC"});
     CHECK(CheckDatasheet(ParseMarkdown(sheet + "- `VCC`, `GND`: power\n" + groups), "d.md", ls00)
               .empty());
     CHECK(Messages(CheckDatasheet(ParseMarkdown("# 74LS00X\n## Pins\n## Function\n"), "d.md", ls00))
-              .front() == "2: sections must be: Function, Pins, Groups");
+              .front() == "2: sections must be: Function, Pins, Groups, Units");
 }
 
 TEST_CASE("manual: Groups parsed", "[manual]") {
@@ -359,7 +360,8 @@ TEST_CASE("manual: Groups checked", "[manual]") {
                              "- `1Y`, `2Y`, `3Y`, `4Y`: outputs\n"
                              "- `VCC`, `GND`: power\n## Groups\n";  // line 8
     const auto check = [&](const std::string& groups) {
-        return Messages(CheckDatasheet(ParseMarkdown(head + groups), "d.md", ls00));
+        return Messages(
+            CheckDatasheet(ParseMarkdown(head + groups + "## Units\nNone.\n"), "d.md", ls00));
     };
     CHECK(check("None.\n").empty());
     CHECK(check("- `1A-1B` = `1A` `1B`\n- `1Y-4Y` = `1Y` `2Y` `3Y` `4Y`: outputs\n").empty());
@@ -378,14 +380,47 @@ TEST_CASE("manual: Groups checked", "[manual]") {
           std::vector<std::string>{"9: Groups: bullets, or None."});
     const std::string missing = head.substr(0, head.find("## Groups"));
     CHECK(Messages(CheckDatasheet(ParseMarkdown(missing), "d.md", ls00)).front() ==
-          "2: sections must be: Function, Pins, Groups");
+          "2: sections must be: Function, Pins, Groups, Units");
+}
+
+TEST_CASE("manual: Units parsed", "[manual]") {
+    const ChipNames names = DatasheetNames(ParseMarkdown(
+        "# X\n## Groups\n- `PA0-PA2` = `PA0` `PA1` `PA2`\n## Units\n"
+        "- port A = `PA0-PA2` `CA1`\n- gate 2 = `2A` `2Y`: the second\n- `x` = `A`\n"));
+    REQUIRE(names.units.size() == 2);  // a code span for a name: not a Unit's notation
+    CHECK(names.units[0].name == "port A");
+    CHECK(names.units[0].pins == Names{"PA0", "PA1", "PA2", "CA1"});  // the group's pins
+    CHECK(names.units[1].name == "gate 2");
+    CHECK(names.units[1].pins == Names{"2A", "2Y"});
+    CHECK(DatasheetNames(ParseMarkdown("# X\n## Units\nNone.\n")).units.empty());
+}
+
+TEST_CASE("manual: Units checked", "[manual]") {
+    const PartInfo& ls00 = *FindPart("74LS00");
+    const std::string head = "# 74LS00 \u2014 q\n## Function\nN.\n## Pins\n"
+                             "- `1A-1B`, `2A`, `3A`, `4A`, `2B`, `3B`, `4B`: inputs\n"
+                             "- `1Y`, `2Y`, `3Y`, `4Y`: outputs\n- `VCC`, `GND`: power\n"
+                             "## Groups\n- `1A-1B` = `1A` `1B`\n## Units\n";  // line 10
+    const auto check = [&](const std::string& units) {
+        return Messages(CheckDatasheet(ParseMarkdown(head + units), "d.md", ls00));
+    };
+    CHECK(check("None.\n").empty());
+    CHECK(check("- gate 1 = `1A-1B` `1Y`\n- gate 2 = `2A` `2B` `2Y`\n").empty());
+    CHECK(check("- gate 1 = `1A` `1Q`\n") ==
+          std::vector<std::string>{"11: Units: 1Q names nothing", "11: Units: a unit of one pin"});
+    CHECK(check("- g = `1A` `1Y`\n- g = `2A` `2Y`\n") ==
+          std::vector<std::string>{"12: Units: g twice"});
+    CHECK(check("- gate 1 = `1A`, `1Y`\n") ==
+          std::vector<std::string>{"11: Units: write name = `P` `Q`..."});
+    CHECK(check("- `1A` = `1A` `1Y`\n") ==
+          std::vector<std::string>{"11: Units: write name = `P` `Q`..."});
 }
 
 TEST_CASE("manual: Pins name pins or groups", "[manual]") {
     const PartInfo& ls00 = *FindPart("74LS00");
     const std::string tail = "- `VCC`, `GND`: power\n## Groups\n"
                              "- `1A-1B` = `1A` `1B`\n- `2A-2B` = `2A` `2B`\n"
-                             "- `3A-3B` = `3A` `3B`\n- `4A-4B` = `4A` `4B`\n";
+                             "- `3A-3B` = `3A` `3B`\n- `4A-4B` = `4A` `4B`\n## Units\nNone.\n";
     const auto check = [&](const std::string& pins) {
         return Messages(CheckDatasheet(
             ParseMarkdown("# 74LS00 \u2014 q\n## Function\nN.\n## Pins\n" + pins + tail), "d.md",
@@ -405,7 +440,7 @@ TEST_CASE("manual: no range, one name a span", "[manual]") {
     const std::string sheet = "# 74LS00 \u2014 q\n## Function\n";
     const std::string rest = "## Pins\n- `1A`, `2A`, `3A`, `4A`, `1B`, `2B`, `3B`, `4B`: in\n"
                              "- `1Y`, `2Y`, `3Y`, `4Y`: out\n- `VCC`, `GND`: power\n"
-                             "## Groups\n- `1Y-4Y` = `1Y` `2Y` `3Y` `4Y`\n";
+                             "## Groups\n- `1Y-4Y` = `1Y` `2Y` `3Y` `4Y`\n## Units\nNone.\n";
     const auto check = [&](const std::string& function) {
         return Messages(CheckDatasheet(ParseMarkdown(sheet + function + rest), "d.md", ls00));
     };
@@ -425,7 +460,7 @@ TEST_CASE("manual: a Part without pin names", "[manual]") {
     // R has no Component: its sheet's names are not checked, only its sections' notation.
     const PartInfo& r = *FindPart("R");
     CHECK(CheckDatasheet(ParseMarkdown("# R \u2014 resistor\n## Function\nR.\n## Pins\n"
-                                       "- `1`, `2`: the ends\n## Groups\nNone.\n"),
+                                       "- `1`, `2`: the ends\n## Groups\nNone.\n## Units\nNone.\n"),
                          "d.md", r)
               .empty());
 }

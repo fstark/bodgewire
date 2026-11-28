@@ -457,17 +457,18 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
 
     // What the pin hovered last frame works with (P8j): its row or a sheet's pin name, known
     // only after this page drew its rows: tinted one frame late.
-    Group group;
-    if (hoveredPad_ && shown_ == component) {
-        group.hovered = hoveredPad_;
-        group.pads = WorksWith(scene.pinNames(component), scene.pinKinds(component), *hoveredPad_);
-    }
-    ImGui::Dummy({0, kBodyWidth / 5 + 4});  // room for the body's notch above its first pin
     const auto sheet = manuals.datasheets.find(part);
     const auto names = manuals.names.find(part);
     static const ChipNames kNoNames;
     const Sheet datasheet{sheet != manuals.datasheets.end() ? &sheet->second : nullptr,
                           names != manuals.names.end() ? &names->second : &kNoNames};
+    Group group;
+    if (hoveredPad_ && shown_ == component) {  // by the sheet's Units (P8m)
+        group.hovered = hoveredPad_;
+        group.pads = WorksWith(datasheet.names->units, scene.pinNames(component),
+                               scene.pinKinds(component), *hoveredPad_);
+    }
+    ImGui::Dummy({0, kBodyWidth / 5 + 4});  // room for the body's notch above its first pin
     const std::size_t pins = scene.board().components[component].pads.size();
     const bool dip = info && info->package.starts_with("DIP") && pins % 2 == 0;
     const ImGuiTableFlags flags = ImGuiTableFlags_SizingStretchProp;
@@ -528,9 +529,10 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
         remember(hits, component);
         return hits;
     }
-    // Function, Pins and Groups (P8l), all open (P8j: folding only hid them).
-    for (const auto& [heading, view] : {std::pair{"Function", &function_},
-                                        std::pair{"Pins", &pins_}, std::pair{"Groups", &groups_}}) {
+    // Function, Pins, Groups (P8l) and Units (P8m), all open (P8j: folding only hid them).
+    for (const auto& [heading, view] :
+         {std::pair{"Function", &function_}, std::pair{"Pins", &pins_},
+          std::pair{"Groups", &groups_}, std::pair{"Units", &units_}}) {
         ImGui::Spacing();
         PushPageFont(PageFace::Bold);
         ImGui::TextUnformatted(heading);

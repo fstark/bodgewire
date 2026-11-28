@@ -13,3 +13,7 @@ The 3-pin connector to the monitor. The monitor reads two logic signals: `VIDEO`
 ## Groups
 
 None.
+
+## Units
+
+None.

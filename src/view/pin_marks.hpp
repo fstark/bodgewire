@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "parts/catalogue.hpp"
 #include "sim/logic.hpp"
 
 namespace bw {
@@ -31,12 +32,12 @@ struct PinLook {
 PinLook LookOf(std::string_view name, std::optional<PinKind> kind, bool chip);
 
 // The pins, as indices into `names` (a Part's pin names in pad order, `kinds` beside them), that
-// pin `pin` works with, itself included, ascending. A section's pin has a name of digits then a
-// letter ("3A", "1CLK", "1A1"); a Part with one has sections. A section's pin works with its
-// section's pins and the shared ones (no leading digit), a shared pin with every section's pins
-// (and itself). Power and NC pins (by kind), pins without a kind and Parts without sections:
-// nothing (empty).
-std::vector<std::size_t> WorksWith(std::span<const std::string> names,
+// pin `pin` works with, itself included, ascending (P8j; P8m: by its Datasheet's `units`, each a
+// list of pin names). A pin in Units works with every pin of those Units and the shared pins (in
+// no Unit); a shared pin with every Unit's pins (and itself). Power and NC pins (by kind), pins
+// without a kind, a Part with no Units: nothing (empty: the caller lights the pin alone).
+std::vector<std::size_t> WorksWith(std::span<const NamedPins> units,
+                                   std::span<const std::string> names,
                                    std::span<const std::optional<PinKind>> kinds, std::size_t pin);
 
 }  // namespace bw

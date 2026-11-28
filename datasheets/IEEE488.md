@@ -24,3 +24,7 @@ Here it is a pin header with nothing plugged in: the pins are only places to pro
 ## Groups
 
 - `DIO1-DIO8` = `DIO1` `DIO2` `DIO3` `DIO4` `DIO5` `DIO6` `DIO7` `DIO8`: data
+
+## Units
+
+None.

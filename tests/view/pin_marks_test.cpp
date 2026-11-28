@@ -6,9 +6,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "../paths.hpp"
+#include "manual/manual.hpp"
 #include "parts/catalogue.hpp"
 #include "sim/circuit.hpp"
 #include "sim/component.hpp"
+#include "text/text.hpp"
 
 using namespace bw;
 
@@ -18,6 +21,7 @@ namespace {
 struct Pins {
     std::vector<std::string> names;
     std::vector<std::optional<PinKind>> kinds;
+    std::vector<NamedPins> units;  // its Datasheet's (P8m)
 
     std::size_t at(std::string_view name) const {
         const auto it = std::ranges::find(names, name);
@@ -27,7 +31,7 @@ struct Pins {
     // The names of what `name` works with, sorted.
     std::vector<std::string> with(std::string_view name) const {
         std::vector<std::string> out;
-        for (const std::size_t i : WorksWith(names, kinds, at(name))) {
+        for (const std::size_t i : WorksWith(units, names, kinds, at(name))) {
             out.push_back(names[i]);
         }
         std::ranges::sort(out);
@@ -46,6 +50,9 @@ Pins PinsOf(std::string_view part) {
         pins.names.push_back(spec.name);
         pins.kinds.emplace_back(spec.kind);
     }
+    const auto sheet = ReadTextFile(test::RootDir() / "datasheets" / (std::string(part) + ".md"));
+    REQUIRE(sheet.has_value());
+    pins.units = DatasheetNames(ParseMarkdown(*sheet)).units;
     return pins;
 }
 
@@ -113,13 +120,35 @@ TEST_CASE("pin marks: shared pins", "[view]") {
     CHECK(std::ranges::find(y, "NC3") == y.end());  // NC is no shared pin
 }
 
-TEST_CASE("pin marks: no sections", "[view]") {
-    const Pins ls161 = PinsOf("74LS161");
+TEST_CASE("pin marks: no units", "[view]") {
+    const Pins ls161 = PinsOf("74LS161");  // Units: None.
     CHECK(ls161.with("QA").empty());
     CHECK(ls161.with("CLK").empty());
     const std::vector<std::string> resistor{"1", "2"};
     const std::vector<std::optional<PinKind>> none(2);
-    CHECK(WorksWith(resistor, none, 0).empty());
+    CHECK(WorksWith({}, resistor, none, 0).empty());
     const std::vector<std::optional<PinKind>> button{PinKind::Output, PinKind::Output};
-    CHECK(WorksWith(resistor, button, 0).empty());  // digits alone are no section
+    CHECK(WorksWith({}, resistor, button, 0).empty());
+}
+
+TEST_CASE("pin marks: units at the end", "[view]") {
+    // P8m: units the leading digit did not tell (`A3 Y3`), read from the sheet.
+    const Pins ls365 = PinsOf("74LS365");
+    CHECK(ls365.with("A3") == Sorted({"A3", "Y3", "G1_N", "G2_N"}));
+    CHECK(ls365.with("G1_N").size() == 13);  // a shared pin: every buffer's, and itself
+    CHECK(PinsOf("2518").with("IN3") == Sorted({"IN3", "OUT3", "REC", "CLK"}));
+}
+
+TEST_CASE("pin marks: a pin in several units", "[view]") {
+    const Pins mc3446 = PinsOf("MC3446");
+    CHECK(mc3446.with("DA") == Sorted({"DA", "BUSA", "RA", "ENABC_N"}));
+    CHECK(mc3446.with("ENABC_N") ==
+          Sorted({"DA", "BUSA", "RA", "DB", "BUSB", "RB", "DC", "BUSC", "RC", "ENABC_N"}));
+    CHECK(mc3446.with("END_N") == Sorted({"DD", "BUSD", "RD", "END_N"}));
+}
+
+TEST_CASE("pin marks: two counters", "[view]") {
+    const Pins ls90 = PinsOf("74LS90");
+    CHECK(ls90.with("QA") == Sorted({"CKA", "QA", "R01", "R02", "R91", "R92"}));
+    CHECK(ls90.with("QC") == Sorted({"CKB", "QB", "QC", "QD", "R01", "R02", "R91", "R92"}));
 }

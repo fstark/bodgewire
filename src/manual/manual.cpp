@@ -511,7 +511,7 @@ void CheckNames(const Markdown& doc, std::span<const std::string> pins, Problems
 std::vector<Diagnostic> CheckDatasheet(const Markdown& doc, std::string_view file,
                                        const PartInfo& part) {
     Problems problems(file);
-    constexpr SectionRule kSections[] = {{"Function"}, {"Pins"}, {"Groups"}};
+    constexpr SectionRule kSections[] = {{"Function"}, {"Pins"}, {"Groups"}, {"Units"}};
     CheckShape(doc, problems, kSections);
     const std::string title = Title(doc);
     if (!title.starts_with(part.name) ||

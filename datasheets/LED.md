@@ -12,3 +12,7 @@ Lights while current flows from `A` to `K`: `A` high and `K` low. TTL usually si
 ## Groups
 
 None.
+
+## Units
+
+None.

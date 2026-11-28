@@ -11,3 +11,7 @@ A single slide switch in a one-position DIP body: its two legs are joined while 
 ## Groups
 
 None.
+
+## Units
+
+None.

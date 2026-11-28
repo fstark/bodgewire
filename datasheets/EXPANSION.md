@@ -26,3 +26,7 @@ Here it is a pin header with nothing plugged in: upper contact n is pad 2n − 1
 
 - `D0-D7` = `D0` `D1` `D2` `D3` `D4` `D5` `D6` `D7`: data
 - `A0-A15` = `A0` `A1` `A2` `A3` `A4` `A5` `A6` `A7` `A8` `A9` `A10` `A11` `A12` `A13` `A14` `A15`: address
+
+## Units
+
+None.

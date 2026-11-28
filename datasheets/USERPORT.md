@@ -29,3 +29,7 @@ Here it is a pin header with nothing plugged in. The PET's number row 1–12 is 
 
 - `READ1-READ2` = `READ1` `READ2`: the cassettes' read lines
 - `PA0-PA7` = `PA0` `PA1` `PA2` `PA3` `PA4` `PA5` `PA6` `PA7`: VIA port A
+
+## Units
+
+None.

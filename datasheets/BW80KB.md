@@ -28,3 +28,7 @@ The keyboard is drawn in its own window. Keys are pressed with the mouse or type
 
 - `A8-A15` = `A8` `A9` `A10` `A11` `A12` `A13` `A14` `A15`: the rows
 - `KB0-KB4` = `KB0` `KB1` `KB2` `KB3` `KB4`: the columns
+
+## Units
+
+None.

@@ -27,3 +27,7 @@ The inputs other than `CLK` are not read: interrupts, waits, bus requests and re
 
 - `A0-A15` = `A0` `A1` `A2` `A3` `A4` `A5` `A6` `A7` `A8` `A9` `A10` `A11` `A12` `A13` `A14` `A15`: address; `A0` is the lowest bit
 - `D0-D7` = `D0` `D1` `D2` `D3` `D4` `D5` `D6` `D7`: data; `D0` is the lowest bit
+
+## Units
+
+None.

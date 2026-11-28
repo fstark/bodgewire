@@ -406,7 +406,8 @@ void DrawPlateMark(ImDrawList& list, ImVec2 at, float s, bool vertical, float to
 // of this component hovered (here or from a page): it and the pins it works with get their
 // marks beside their plates (P8j).
 void DrawPinNames(ImDrawList& list, const Mapper& map, const BoardScene& scene,
-                  std::size_t component, std::optional<std::size_t> hovered) {
+                  std::size_t component, std::optional<std::size_t> hovered,
+                  std::span<const NamedPins> units) {
     const BoardComponent& c = scene.board().components[component];
     float smallest = FLT_MAX;
     for (const Pad& pad : c.pads) {
@@ -430,7 +431,7 @@ void DrawPinNames(ImDrawList& list, const Mapper& map, const BoardScene& scene,
                                   kPinNameMaxPx);
     ImFont* font = ImGui::GetFont();
     const std::vector<std::size_t> marked =
-        hovered ? WorksWith(scene.pinNames(component), scene.pinKinds(component), *hovered)
+        hovered ? WorksWith(units, scene.pinNames(component), scene.pinKinds(component), *hovered)
                 : std::vector<std::size_t>{};
     for (std::size_t p = 0; p < c.pads.size(); ++p) {
         const std::string name(scene.pinName(component, p));
@@ -1038,7 +1039,10 @@ void BoardView::drawBoard(ImDrawList& list, const Viewport& viewport, ImVec2 ori
         const bool pad = hoverTarget_ && hoverTarget_->pin() &&
                          hoverTarget_->components.size() == 1 &&
                          hoverTarget_->components.front() == *component;
-        DrawPinNames(list, map, *scene_, *component, pad ? hoverTarget_->pin() : std::nullopt);
+        const auto names = names_.find(scene_->partName(*component));
+        DrawPinNames(list, map, *scene_, *component, pad ? hoverTarget_->pin() : std::nullopt,
+                     names != names_.end() ? std::span<const NamedPins>(names->second.units)
+                                           : std::span<const NamedPins>());
     }
     const float wireWidth = std::max(kWireMinPx, map.pixels(kWireWidth));
     const float wireBlob = std::max(kBlobMinPx, map.pixels(kBlobRadius / 2));

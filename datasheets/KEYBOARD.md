@@ -18,3 +18,7 @@ The keyboard runs on the Board's +5 V through `VCC` and `GND`. Without it, its o
 ## Groups
 
 - `D0-D6` = `D0` `D1` `D2` `D3` `D4` `D5` `D6`: the key's code to the Board; `D0` is the lowest bit
+
+## Units
+
+None.

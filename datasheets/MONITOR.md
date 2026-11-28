@@ -23,3 +23,7 @@ As with the composite `VIDEO` connector, the monitor's own oscillators run sligh
 ## Groups
 
 None.
+
+## Units
+
+None.

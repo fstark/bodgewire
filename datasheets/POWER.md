@@ -12,3 +12,7 @@ The 2-pin connector where the bench supply plugs in. It feeds +5 V and 0 V to ev
 ## Groups
 
 None.
+
+## Units
+
+None.

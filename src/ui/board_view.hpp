@@ -161,6 +161,8 @@ public:
     std::optional<ImVec2> corner() const { return corner_; }
     void setTooltip(TooltipText text) { tooltip_ = std::move(text); }
     void setProbeTip(std::optional<Point> tip);  // drawn above everything
+    // The Datasheets' names by Part name (P8m): a hovered pin lights its Units.
+    void setNames(ChipNamesByPart names) { names_ = std::move(names); }
     void setBlobs(std::span<const SolderBlob> blobs) { blobs_.assign(blobs.begin(), blobs.end()); }
     void setClips(std::span<const ClipTag> clips) { clips_.assign(clips.begin(), clips.end()); }
     void setHooks(std::span<const HookTag> hooks) { hooks_.assign(hooks.begin(), hooks.end()); }
@@ -218,6 +220,7 @@ private:
     void frameChip(std::size_t component);
 
     std::optional<BoardScene> scene_;
+    ChipNamesByPart names_;  // P8m
     std::optional<ImVec2> corner_;
     Viewport viewport_;
     Layer active_ = Layer::Front;

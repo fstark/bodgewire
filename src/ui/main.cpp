@@ -249,6 +249,7 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
                                                             machine->pristineBoard(),
                                                             machine->designCircuit())
                                 : std::nullopt);
+    boardView.setNames(loaded.manuals.manuals.names);  // P8m: a hovered pin lights its Units
     std::uint64_t seed = 1;
     WireDraft wire;              // the Wire tool's first pin
     std::optional<Armed> armed;  // a repair a finger's first tap lit, until its second (P8f)

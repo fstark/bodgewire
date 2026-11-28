@@ -1,5 +1,6 @@
 #include "view/pin_marks.hpp"
 
+#include <algorithm>
 #include <cassert>
 
 #include "text/text.hpp"
@@ -28,15 +29,6 @@ bool ClockName(std::string_view name) {
         return name.size() <= 4 && digits(name.substr(3));
     }
     return false;
-}
-
-// "3A" → "3", "1A1" → "1", "12Q" → "12"; "" for a shared pin ("CLK") or a number alone ("1").
-std::string_view Section(std::string_view name) {
-    std::size_t n = 0;
-    while (n < name.size() && IsDigit(name[n])) {
-        ++n;
-    }
-    return n > 0 && n < name.size() ? name.substr(0, n) : std::string_view{};
 }
 
 bool Marked(std::optional<PinKind> kind) {
@@ -86,29 +78,32 @@ PinLook LookOf(std::string_view name, std::optional<PinKind> kind, bool chip) {
     return look;
 }
 
-std::vector<std::size_t> WorksWith(std::span<const std::string> names,
+std::vector<std::size_t> WorksWith(std::span<const NamedPins> units,
+                                   std::span<const std::string> names,
                                    std::span<const std::optional<PinKind>> kinds, std::size_t pin) {
     assert(names.size() == kinds.size());
-    if (pin >= names.size() || !Marked(kinds[pin])) {
+    if (pin >= names.size() || !Marked(kinds[pin]) || units.empty()) {
         return {};
     }
-    bool sections = false;
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        sections = sections || (Marked(kinds[i]) && !Section(names[i]).empty());
-    }
-    if (!sections) {
-        return {};
-    }
-    const std::string_view mine = Section(names[pin]);
+    const auto in = [](const NamedPins& unit, std::string_view name) {
+        return std::ranges::find(unit.pins, name) != unit.pins.end();
+    };
+    const auto inAny = [&](std::string_view name) {
+        return std::ranges::any_of(units, [&](const NamedPins& unit) { return in(unit, name); });
+    };
+    const std::string& mine = names[pin];
+    const bool shared = !inAny(mine);
     std::vector<std::size_t> with;
     for (std::size_t i = 0; i < names.size(); ++i) {
         if (!Marked(kinds[i])) {
             continue;
         }
-        const std::string_view theirs = Section(names[i]);
-        // A section's pin: its own section and the shared pins; a shared pin: every section.
+        // A Unit's pin: its Units' pins and the shared ones; a shared pin: every Unit's.
         const bool joined =
-            mine.empty() ? (!theirs.empty() || i == pin) : (theirs == mine || theirs.empty());
+            shared ? i == pin || inAny(names[i])
+                   : !inAny(names[i]) || std::ranges::any_of(units, [&](const NamedPins& unit) {
+                         return in(unit, mine) && in(unit, names[i]);
+                     });
         if (joined) {
             with.push_back(i);
         }

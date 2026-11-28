@@ -11,3 +11,7 @@ A keyboard key switch (Cherry MX footprint) under a plain keycap with its legend
 ## Groups
 
 None.
+
+## Units
+
+None.

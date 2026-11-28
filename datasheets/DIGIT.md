@@ -15,3 +15,7 @@ All eight share their anodes: `CA1` and `CA2`, joined inside, go to +5 V (throug
 ## Groups
 
 - `A-G` = `A` `B` `C` `D` `E` `F` `G`: segment cathodes
+
+## Units
+
+None.

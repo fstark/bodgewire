@@ -17,3 +17,7 @@ The same pads as `DIGIT`, the common-anode digit: only the polarity differs.
 ## Groups
 
 - `A-G` = `A` `B` `C` `D` `E` `F` `G`: segment anodes
+
+## Units
+
+None.
