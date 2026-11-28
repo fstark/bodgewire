@@ -2,7 +2,7 @@
 
 ## Function
 
-The BW-80's keyboard, the ZX80's 40-key membrane: a printed flexible sheet whose contacts lie on the main board's own tracks. There is no decoder and no port chip. The eight rows are the address lines `A8`–`A15`: the ROM reads an even I/O port with one of them low and the others high, and the five columns `KB0`–`KB4`, each held high by a 47k pull-up on the board, come onto `D0`–`D4` through the 74LS365 buffer. A held key carries its row's low to its column. Each row reaches the keys through a diode (the ZX80's D3–D10, inside this Part), so that two keys on one column, SHIFT and a letter, never join two address lines; a key on a row whose line is floating does nothing.
+The BW-80's keyboard, the ZX80's 40-key membrane: a printed flexible sheet whose contacts lie on the main board's own tracks. There is no decoder and no port chip. The eight rows are the address lines `A8-A15`: the ROM reads an even I/O port with one of them low and the others high, and the five columns `KB0-KB4`, each held high by a 47k pull-up on the board, come onto `D0`–`D4` through the 74LS365 buffer. A held key carries its row's low to its column. Each row reaches the keys through a diode (the ZX80's D3–D10, inside this Part), so that two keys on one column, SHIFT and a letter, never join two address lines; a key on a row whose line is floating does nothing.
 
 | Row | Line | `KB0` | `KB1` | `KB2` | `KB3` | `KB4` |
 |---|---|---|---|---|---|---|
@@ -21,10 +21,10 @@ The keyboard is drawn in its own window. Keys are pressed with the mouse or type
 
 ## Pins
 
-- `A8`, `A9`, `A10`–`A15`: the rows (pads 1–8), the address lines, read
-- `KB0`–`KB4`: the columns (pads 9–13), each pulled low through a diode by a held key on a low row, otherwise released to the board's pull-up
+- `A8-A15`: the rows (pads 1–8), the address lines, read
+- `KB0-KB4`: the columns (pads 9–13), each pulled low through a diode by a held key on a low row, otherwise released to the board's pull-up
 
 ## Groups
 
-- `A8`–`A15`: the rows
-- `KB0`–`KB4`: the columns
+- `A8-A15` = `A8` `A9` `A10` `A11` `A12` `A13` `A14` `A15`: the rows
+- `KB0-KB4` = `KB0` `KB1` `KB2` `KB3` `KB4`: the columns

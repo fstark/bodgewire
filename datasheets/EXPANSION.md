@@ -18,11 +18,11 @@ Here it is a pin header with nothing plugged in: upper contact n is pad 2n − 1
 - `NC9V`: the 9 V supply, not connected here (pad 4, lower 2)
 - `GND1`, `GND2`: 0 V (pads 8, 10; lower 4, 5)
 - `PHI`: the CPU clock, inverted (pad 12, lower 6)
-- `A0`–`A3`: address bus (pads 14, 16, 18, 20; lower 7–10)
-- `A4`–`A9`, `A10`, `A11`, `A12`, `A13`, `A14`, `A15`: address bus, `A15` at pad 22 down to `A4` at pad 44 (even pads; lower 11–22)
+- `A0`, `A1`, `A2`, `A3`: address bus (pads 14, 16, 18, 20; lower 7–10)
+- `A4`, `A5`, `A6`, `A7`, `A8`, `A9`, `A10`, `A11`, `A12`, `A13`, `A14`, `A15`: address bus, `A15` at pad 22 down to `A4` at pad 44 (even pads; lower 11–22)
 - `NC23`: not connected, the ZX81's ROMCS (pad 46, lower 23)
 
 ## Groups
 
-- `D0`–`D7`: data
-- `A0`–`A15`: address
+- `D0-D7` = `D0` `D1` `D2` `D3` `D4` `D5` `D6` `D7`: data
+- `A0-A15` = `A0` `A1` `A2` `A3` `A4` `A5` `A6` `A7` `A8` `A9` `A10` `A11` `A12` `A13` `A14` `A15`: address

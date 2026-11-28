@@ -63,10 +63,17 @@ struct PartInfo {
     std::span<const PartParam> sample{};
 };
 
-// A Part's Pin Groups (P8l): each one value's pin names, bit 0 first, from its Datasheet's
-// `Groups` section; by Part name (PartInfo::name).
-using PinGroups = std::vector<std::vector<std::string>>;
-using PinGroupsByPart = std::map<std::string, PinGroups, std::less<>>;
+// Pins a chip's Datasheet names together (P8m).
+struct NamedPins {
+    std::string name;               // a Pin Group's "A0-A15", a Unit's "gate 2"
+    std::vector<std::string> pins;  // pin names; a Pin Group's bit 0 first
+};
+// A Part's names from its Datasheet (P8m): its `Groups` and `Units`; by Part name (PartInfo::name).
+struct ChipNames {
+    std::vector<NamedPins> groups;  // Pin Groups: one value each, disjoint
+    std::vector<NamedPins> units;   // Units: pins working together, may share pins
+};
+using ChipNamesByPart = std::map<std::string, ChipNames, std::less<>>;
 
 const PartInfo* FindPart(std::string_view name);  // nullptr if unknown
 std::span<const PartInfo> AllParts();

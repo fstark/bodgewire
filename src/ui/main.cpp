@@ -191,8 +191,9 @@ std::string Tooltip(const BoardScene& scene, const Hit& hit, const Manuals& manu
     if (hit.kind == HitKind::Pad) {
         const auto sheet = manuals.datasheets.find(scene.partName(hit.component));
         const std::string name(scene.pinName(hit.component, hit.index));
-        if (sheet != manuals.datasheets.end() && !name.empty()) {
-            if (const Block* bullet = PinBullet(sheet->second, name)) {
+        const auto names = manuals.names.find(scene.partName(hit.component));
+        if (sheet != manuals.datasheets.end() && names != manuals.names.end() && !name.empty()) {
+            if (const Block* bullet = PinBullet(sheet->second, names->second, name)) {
                 const std::string line = PlainText(bullet->spans);
                 const std::size_t colon = line.find(':');
                 const std::size_t start =

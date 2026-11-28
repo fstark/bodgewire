@@ -64,8 +64,8 @@ The logic analyzer shows one round in full. Clip `U5.QD` and trigger on its fall
 
 **One digit is wrong.**
 
-1. Read the digit's latch outputs: `U10.1Q`–`U10.4Q` for the units, `U9.1Q`–`U9.4Q` for the tens. Compare them with the number the digit should show, in binary.
-2. If the latch is wrong, probe its inputs: `U8.QA`–`U8.QD` for the units, `U7.QA`–`U7.QD` for the tens. Each one used by the reading must show P.
+1. Read the digit's latch outputs: `U10.1Q-4Q` for the units, `U9.1Q-4Q` for the tens. Compare them with the number the digit should show, in binary.
+2. If the latch is wrong, probe its inputs: `U8.QA-QD` for the units, `U7.QA-QD` for the tens. Each one used by the reading must show P.
 3. The tens counter counts on `C3`. If the tens stay at 0, probe `U7.CKA`: with the reading past 10, it must show P, as `U8.QD` does.
-4. If the latch is right, probe the decoder's inputs: `U12.A`–`U12.D` for the units, `U11.A`–`U11.D` for the tens. Each must read the same as the latch output it comes from.
+4. If the latch is right, probe the decoder's inputs: `U12.A-D` for the units, `U11.A-D` for the tens. Each must read the same as the latch output it comes from.
 5. Then probe the decoder's segment pins. Each lit segment must read L.

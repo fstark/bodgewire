@@ -18,14 +18,14 @@ std::optional<AnalyzerSetup::GroupHit> AnalyzerSetup::pinGroupOf(std::string_vie
     if (part == design.parts.end() || component == design.components.end()) {
         return std::nullopt;
     }
-    const auto groups = pinGroups_.find(part->info->name);
-    if (groups == pinGroups_.end()) {
+    const auto names = names_.find(part->info->name);
+    if (names == names_.end()) {
         return std::nullopt;
     }
     const std::string& name = component->second->pins()[index].name;
-    for (const std::vector<std::string>& pins : groups->second) {
-        if (const auto bit = std::ranges::find(pins, name); bit != pins.end()) {
-            return GroupHit{&pins, static_cast<std::size_t>(bit - pins.begin())};
+    for (const NamedPins& group : names->second.groups) {
+        if (const auto bit = std::ranges::find(group.pins, name); bit != group.pins.end()) {
+            return GroupHit{&group, static_cast<std::size_t>(bit - group.pins.begin())};
         }
     }
     return std::nullopt;
@@ -109,7 +109,7 @@ std::expected<ClipGroupResult, std::string> AnalyzerSetup::clipGroup(std::string
     if (hit) {
         const auto pins =
             build_->machine->designCircuit().components.find(reference)->second->pins();
-        for (const std::string& name : *hit->pins) {
+        for (const std::string& name : hit->group->pins) {
             // A name the Part lacks (a Datasheet failing its check): skipped.
             if (const auto p = std::ranges::find(pins, name, &PinSpec::name); p != pins.end()) {
                 members.push_back(std::to_string(p - pins.begin() + 1));
@@ -123,7 +123,7 @@ std::expected<ClipGroupResult, std::string> AnalyzerSetup::clipGroup(std::string
         }
         return ClipGroupResult{*channel, std::nullopt};
     }
-    std::string name = std::format("{} {}-{}", reference, hit->pins->front(), hit->pins->back());
+    std::string name = std::format("{} {}", reference, hit->group->name);
     const auto needed = static_cast<std::size_t>(std::ranges::count_if(
         members, [&](const std::string& m) { return !clipAt(reference, m).has_value(); }));
     const auto free =
@@ -159,7 +159,7 @@ std::optional<std::size_t> AnalyzerSetup::group(std::vector<std::size_t> channel
         return std::nullopt;
     }
     std::vector<std::pair<std::size_t, std::size_t>> bits;  // bit in the Pin Group, Channel
-    const std::vector<std::string>* shared = nullptr;       // the one Pin Group, if all share it
+    const NamedPins* shared = nullptr;                      // the one Pin Group, if all share it
     bool one = true;
     for (const std::size_t channel : channels) {
         if (channel >= kChannels || !clips_[channel] ||
@@ -168,10 +168,10 @@ std::optional<std::size_t> AnalyzerSetup::group(std::vector<std::size_t> channel
         }
         const PadLead& clip = *clips_[channel];
         const auto hit = clip.chip ? pinGroupOf(clip.reference, clip.index) : std::nullopt;
-        one = one && hit && (shared == nullptr || hit->pins == shared) &&
+        one = one && hit && (shared == nullptr || hit->group == shared) &&
               clip.reference == clips_[channels.front()]->reference;
         if (hit) {
-            shared = hit->pins;
+            shared = hit->group;
             bits.emplace_back(hit->bit, channel);
         }
     }

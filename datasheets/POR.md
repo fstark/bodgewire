@@ -9,7 +9,7 @@ From power-on, `RST_N` pulls low for the time printed on the part, then lets go 
 ## Pins
 
 - `RST_N`: reset output, open collector, low after power-on
-- `NC2`, `NC3`, `NC5`–`NC7`: not connected
+- `NC2`, `NC3`, `NC5`, `NC6`, `NC7`: not connected
 - `VCC`: +5 V
 - `GND`: 0 V
 

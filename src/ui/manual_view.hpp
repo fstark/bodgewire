@@ -40,18 +40,17 @@ private:
 // whatever the page pushed.
 void PageTooltip(std::string_view text);
 
-// One paragraph's spans flowed and wrapped, its links drawn and tested (`chip`: the Chip scope's
-// reference, P8j). Links under the mouse / clicked this frame; `scene` may be null.
+// One paragraph's spans flowed and wrapped, its links drawn and tested (LinkAt in `context`).
+// Links under the mouse / clicked this frame; `scene` may be null.
 TargetHits FlowSpans(std::span<const Span> spans, const BoardScene* scene,
-                     const LoadedCircuit& design, LinkScope scope, std::string_view chip = {});
+                     const LinkContext& context);
 
-// Draws Markdown blocks: `##` headings collapsible, links by `scope` (`chip`: the Chip scope's
-// reference).
+// Draws Markdown blocks: `##` headings collapsible, links by `context` (LinkAt).
 class ManualView {
 public:
     // Links under the mouse / clicked this frame. `scene` may be null (no Board: no targets).
     TargetHits draw(std::span<const Block> blocks, const BoardScene* scene,
-                    const LoadedCircuit& design, LinkScope scope, std::string_view chip = {});
+                    const LinkContext& context);
 };
 
 }  // namespace bw

@@ -82,7 +82,7 @@ OpenedMachine Load(const std::filesystem::path& file,
     LoadedManuals manuals = LoadManuals(dir, DatasheetDir(dir), machine->designCircuit());
     PrintDiagnostics(manuals.problems);
     Session session(std::move(*machine), std::move(*built));
-    session.analyzer().setPinGroups(manuals.manuals.pinGroups);  // P8l: Shift-click's buses
+    session.analyzer().setNames(manuals.manuals.names);  // P8l, P8m: Shift-click's buses
     return {std::move(session), std::move(title), std::move(brief), std::move(manuals),
             std::move(faultLine)};
 }

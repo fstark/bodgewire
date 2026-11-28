@@ -20,7 +20,7 @@ namespace bw {
 struct Manuals {
     std::optional<Markdown> user, service;
     std::map<std::string, Markdown, std::less<>> datasheets;  // by Part name, Parts on the Machine
-    PinGroupsByPart pinGroups;  // P8l: each loaded Datasheet's Groups, by Part name
+    ChipNamesByPart names;  // P8m: each loaded Datasheet's Groups and Units, by Part name
 };
 
 struct LoadedManuals {
@@ -29,7 +29,8 @@ struct LoadedManuals {
 };
 
 // dir/manuals/{user,service}.md (`dir` the Machine's directory) and datasheets/<Part>.md for the
-// design's Parts. Missing files are not problems.
+// design's Parts, the sheets first: the manuals are checked against their names (P8m). Missing
+// files are not problems.
 LoadedManuals LoadManuals(const std::filesystem::path& dir, const std::filesystem::path& datasheets,
                           const LoadedCircuit& design);
 
@@ -37,10 +38,12 @@ LoadedManuals LoadManuals(const std::filesystem::path& dir, const std::filesyste
 std::filesystem::path DatasheetDir(const std::filesystem::path& machineDir);
 
 // Each returns all problems found, empty if fine.
+// A manual's `REF.NAME` is a pin or a Pin Group of REF (`names`: the Datasheets', P8m).
 std::vector<Diagnostic> CheckUserManual(const Markdown& doc, std::string_view file,
-                                        const LoadedCircuit& design);
+                                        const LoadedCircuit& design, const ChipNamesByPart& names);
 std::vector<Diagnostic> CheckServiceManual(const Markdown& doc, std::string_view file,
-                                           const LoadedCircuit& design);
+                                           const LoadedCircuit& design,
+                                           const ChipNamesByPart& names);
 std::vector<Diagnostic> CheckDatasheet(const Markdown& doc, std::string_view file,
                                        const PartInfo& part);
 // A Warning per Net of `design` reaching one pin that neither manual (null: none) names in a code
@@ -62,38 +65,44 @@ std::vector<IndexEntry> DatasheetIndex(const LoadedCircuit& design);
 std::optional<std::vector<Span>> ComponentRoleSpans(const Markdown& service,
                                                     std::string_view reference);
 
-// The names a range `a`–`b` stands for, both included: equal-length names differing in one
-// upper-case letter or digit (`1A`–`4A`, `A`–`D`), or one prefix before two numbers
-// (`A0`–`A15`); {a, b} otherwise.
-std::vector<std::string> ExpandRange(std::string_view a, std::string_view b);
+// A `Pins` bullet's names (P8m): its code spans before the first ':', pins or Pin Groups' names.
+std::vector<std::string> BulletNames(const Block& bullet);
+// A Datasheet's `Groups` and `Units` (P8m), a Unit's group names replaced by their pins. Empty for
+// `None.`, a missing section or a bullet not in the notation (CheckDatasheet reports those).
+ChipNames DatasheetNames(const Markdown& datasheet);
+// The `Pins` bullet naming `pin`, by itself or by a group's name; nullptr if none.
+const Block* PinBullet(const Markdown& datasheet, const ChipNames& names, std::string_view pin);
 
-// Pin names a Datasheet `Pins` bullet covers: its code spans before the first ':', ranges
-// `1A`–`1D` expanded.
-std::vector<std::string> BulletPins(const Block& bullet);
-const Block* PinBullet(const Markdown& datasheet, std::string_view pin);  // nullptr if none
-
-// A Datasheet's `Groups` section (P8l): one entry a bullet, its BulletPins, bit 0 first. Empty for
-// `None.` or no section (CheckDatasheet reports the latter).
-PinGroups DatasheetGroups(const Markdown& datasheet);
+// What `name` stands for on chip `reference` (P8m): its pin of that name, else its Pin Group of
+// that name (`names`: by Part name); looked up, never parsed. The pins by number, bit 0 first.
+// nullopt: neither, or no such chip.
+std::optional<PinSet> NameOnChip(const LoadedCircuit& design, const ChipNamesByPart& names,
+                                 std::string_view reference, std::string_view name);
 
 // Which links a page has: a chip's datasheet (shared by every Machine: its `CLK` or `D7` are pin
-// names, never the LED D7) only that chip's pins and ranges of them (P8j); a Machine's own
-// manual parts, runs, pins by name and Nets (P6i).
+// names, never the LED D7) only that chip's pins and Pin Groups (P8j, P8m); a Machine's own manual
+// parts, runs, pins and groups by name and Nets (P6i).
 enum class LinkScope : std::uint8_t { Chip, Machine };
 
+// What a page's links are read against (P8m: the Datasheets' names beside the design).
+struct LinkContext {
+    const LoadedCircuit& design;
+    const ChipNamesByPart& names;
+    LinkScope scope;
+    std::string_view chip = {};  // the Chip scope's reference ("U5"); unused for Machine
+};
+
 // A link starting at spans[i]: in a Machine's manual a part (" pin N" after it), a run
-// `U1`–`U5`, a pin by name `U2.ENT`, or a Net `C19`; in a chip's sheet one of its pins or a range.
+// `U1`–`U5`, a pin or a Pin Group by name `U2.ENT`, `U10.1Q-4Q`, or a Net `C19`; in a chip's sheet
+// one of its pins or Pin Groups.
 struct ManualLink {
     std::vector<std::string> references;  // one part, or a run's parts in netlist order
-    std::optional<std::string> pin;       // a pin number, with one reference
+    std::optional<PinSet> set;            // a pin or a Pin Group (P8m); references {its chip}
     std::optional<std::string> net;       // a Net link: no references
     std::size_t spansUsed = 1;            // a run: 3 (`U1`, "–", `U5`)
-    std::size_t pinChars = 0;       // leading chars of spans[i + 1] that are " pin N"; rest is text
-    std::vector<std::string> pins;  // Chip scope: pin numbers, one or a range's; references {chip}
+    std::size_t pinChars = 0;  // leading chars of spans[i + 1] that are " pin N"; rest is text
 };
-// `chip`: the reference whose pins the Chip scope links ("U5"); unused for Machine.
 std::optional<ManualLink> LinkAt(std::span<const Span> spans, std::size_t i,
-                                 const LoadedCircuit& design, LinkScope scope,
-                                 std::string_view chip = {});
+                                 const LinkContext& context);
 
 }  // namespace bw

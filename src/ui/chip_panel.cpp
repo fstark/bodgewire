@@ -44,6 +44,12 @@ constexpr ImVec4 kAloneText{0.66f, 0.64f, 0.58f, 1.0f};       // a pin that goes
 constexpr ImU32 kGroupTint = IM_COL32(236, 226, 250, 255);    // what a hovered pin works with
 constexpr ImU32 kHoveredTint = IM_COL32(220, 202, 246, 255);  // the hovered pin
 
+// A chip's Datasheet and its names (P8m: a pin's tooltip finds its Pins bullet by a group's name).
+struct Sheet {
+    const Markdown* doc = nullptr;  // nullptr: no Datasheet
+    const ChipNames* names = nullptr;
+};
+
 struct PinRow {
     std::optional<std::size_t> pad;
     std::string number, name, net;  // net "" when none, or when it reaches no other pad unnamed
@@ -149,7 +155,7 @@ void DrawPinSymbol(ImDrawList& list, float edge, float y, float side, const PinL
 
 // After a pin's Selectable: fills `hits` and shows a tooltip: the pin's number, name and Net in
 // full (a long row is cut at its cell's edge), then its Datasheet line.
-void PinHits(bool clicked, const PinRow& row, std::size_t component, const Markdown* datasheet,
+void PinHits(bool clicked, const PinRow& row, std::size_t component, const Sheet& datasheet,
              TargetHits& hits) {
     if (clicked && row.pad) {
         hits.clicked = BoardTarget{{component}, row.pad, std::nullopt, {}};
@@ -167,7 +173,8 @@ void PinHits(bool clicked, const PinRow& row, std::size_t component, const Markd
         if (!row.net.empty() && row.net != "-") {
             tip += " \u00b7 " + row.net;
         }
-        if (const Block* bullet = datasheet ? PinBullet(*datasheet, row.name) : nullptr) {
+        if (const Block* bullet =
+                datasheet.doc ? PinBullet(*datasheet.doc, *datasheet.names, row.name) : nullptr) {
             tip += "\n" + Displayable(PlainText(bullet->spans));
         }
         PageTooltip(tip);
@@ -222,7 +229,7 @@ enum class PinSide : std::uint8_t { Left, Right, List };
 
 // One pin as a selectable row, `width` wide (0: what is left of the line): its number in a slot
 // two digits wide, which keeps the names in a column whatever the widths of the font's digits.
-void PinCell(const PinRow& row, PinSide side, std::size_t component, const Markdown* datasheet,
+void PinCell(const PinRow& row, PinSide side, std::size_t component, const Sheet& datasheet,
              TargetHits& hits, float width = 0) {
     ImGui::PushID(row.number.c_str());
     // A row as high as a control (P8f): the large way to a pin. Level with the "show" button
@@ -291,7 +298,7 @@ void PinCell(const PinRow& row, PinSide side, std::size_t component, const Markd
 
 // One pin as a selectable block of centred lines, `width` wide; true while hovered.
 bool PinBlock(const PinRow& row, std::span<const std::string> lines, float width,
-              std::size_t component, const Markdown* datasheet, TargetHits& hits) {
+              std::size_t component, const Sheet& datasheet, TargetHits& hits) {
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float line = ImGui::GetTextLineHeight();
     ImGui::PushID(row.number.c_str());
@@ -319,7 +326,7 @@ bool TopBottomRows(const PartInfo* info) { return info && info->package.starts_w
 // Pins above and below the digit body, the digit in between; the hovered pin's segment lit
 // (an anode pin lights them all).
 void DigitPinout(const BoardScene& scene, std::size_t component, const PartInfo& info,
-                 const Markdown* datasheet, TargetHits& hits) {
+                 const Sheet& datasheet, TargetHits& hits) {
     const std::size_t pins = scene.board().components[component].pads.size();
     const std::size_t columns = pins / 2;
     const float width = ImGui::GetContentRegionAvail().x;
@@ -444,7 +451,7 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
     // Its role on this Machine (P8j): the Service Manual's sentence, with its links.
     if (manuals.service) {
         if (const auto role = ComponentRoleSpans(*manuals.service, reference)) {
-            Merge(hits, FlowSpans(*role, &scene, design, LinkScope::Machine));
+            Merge(hits, FlowSpans(*role, &scene, {design, manuals.names, LinkScope::Machine}));
         }
     }
 
@@ -457,7 +464,10 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
     }
     ImGui::Dummy({0, kBodyWidth / 5 + 4});  // room for the body's notch above its first pin
     const auto sheet = manuals.datasheets.find(part);
-    const Markdown* datasheet = sheet != manuals.datasheets.end() ? &sheet->second : nullptr;
+    const auto names = manuals.names.find(part);
+    static const ChipNames kNoNames;
+    const Sheet datasheet{sheet != manuals.datasheets.end() ? &sheet->second : nullptr,
+                          names != manuals.names.end() ? &names->second : &kNoNames};
     const std::size_t pins = scene.board().components[component].pads.size();
     const bool dip = info && info->package.starts_with("DIP") && pins % 2 == 0;
     const ImGuiTableFlags flags = ImGuiTableFlags_SizingStretchProp;
@@ -513,7 +523,7 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
         }
     }
 
-    if (!datasheet) {
+    if (!datasheet.doc) {
         ImGui::TextDisabled("no datasheet");
         remember(hits, component);
         return hits;
@@ -525,8 +535,8 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
         PushPageFont(PageFace::Bold);
         ImGui::TextUnformatted(heading);
         ImGui::PopFont();
-        Merge(hits,
-              view->draw(Section(*datasheet, heading), &scene, design, LinkScope::Chip, reference));
+        Merge(hits, view->draw(Section(*datasheet.doc, heading), &scene,
+                               {design, manuals.names, LinkScope::Chip, reference}));
     }
     remember(hits, component);
     return hits;

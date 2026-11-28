@@ -49,10 +49,11 @@ public:
     std::optional<std::size_t> clipAt(std::string_view reference, std::string_view pin) const;
     std::span<const std::optional<PadLead>, kChannels> clips() const { return clips_; }
     std::optional<NetId> net(std::size_t channel) const { return config_.nets[channel]; }
-    // The pin's Pin Group (P8l: its Part's Datasheet's, setPinGroups), each pin clipped in bit
+    // The pin's Pin Group (P8l: its Part's Datasheet's, setNames), each pin clipped in bit
     // order to the lowest free Channel, those already clipped moved into the group; named by the
-    // reference and its first and last pins ("U6 2A-2D"). A pin in none, or with no groups set,
-    // is clipped alone. Errors (reason text): no Machine or unknown pin, not enough free Channels.
+    // reference and the group's name in the sheet ("U6 2A-2D", P8m). A pin in none, or with no
+    // groups set, is clipped alone. Errors (reason text): no Machine or unknown pin, not enough
+    // free Channels.
     std::expected<ClipGroupResult, std::string> clipGroup(std::string_view reference,
                                                           std::string_view pin);
     void unclipGroup(std::size_t group);  // unclips every member
@@ -79,8 +80,9 @@ public:
     bool inCapture(const Capture& capture, std::span<const std::size_t> channels) const;
     // A power-on (Session::powerOn, before the runner's): arms when something is clipped (P8i).
     void poweringOn();
-    // The Pin Groups of the Machine's Parts (P8l: its Datasheets'), by Part name; none until set.
-    void setPinGroups(PinGroupsByPart groups) { pinGroups_ = std::move(groups); }
+    // The Datasheets' names of the Machine's Parts (P8m: their Pin Groups), by Part name; no Pin
+    // Groups until set.
+    void setNames(ChipNamesByPart names) { names_ = std::move(names); }
 
     void setSettings(const AnalyzerSettings& settings);
     const AnalyzerSettings& settings() const { return config_.settings; }
@@ -98,7 +100,7 @@ private:
     // The Pin Group holding `reference`'s pin `index` (pin number - 1) and the pin's bit in it;
     // nullopt for a passive Part, a pin in none, or no groups.
     struct GroupHit {
-        const std::vector<std::string>* pins;
+        const NamedPins* group;
         std::size_t bit;
     };
     std::optional<GroupHit> pinGroupOf(std::string_view reference, PinIndex index) const;
@@ -109,7 +111,7 @@ private:
     std::vector<std::size_t> order_;    // the clipped Channels, top to bottom (P8i)
     std::vector<ChannelGroup> groups_;  // disjoint; erasing one renumbers the later ones
     AnalyzerConfig config_;             // nets filled per build
-    PinGroupsByPart pinGroups_;         // P8l
+    ChipNamesByPart names_;             // P8m
 };
 
 }  // namespace bw

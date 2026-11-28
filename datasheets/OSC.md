@@ -7,7 +7,7 @@ A crystal clock in a 14-pin metal can. As long as it has power, `OUT` is a stead
 ## Pins
 
 - `OUT`: square-wave clock output
-- `NC1`–`NC6`, `NC9`, `NC10`–`NC13`: not connected
+- `NC1`, `NC2`, `NC3`, `NC4`, `NC5`, `NC6`, `NC9`, `NC10`, `NC11`, `NC12`, `NC13`: not connected
 - `VCC`: +5 V
 - `GND`: 0 V
 

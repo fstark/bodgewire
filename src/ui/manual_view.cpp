@@ -48,13 +48,13 @@ TextFlow::Result FlowSpan(TextFlow& flow, std::string_view text, SpanStyle style
     return result;
 }
 
-void DrawSpans(std::span<const Span> spans, const BoardScene* scene, const LoadedCircuit& design,
-               LinkScope scope, std::string_view chip, TargetHits& hits) {
+void DrawSpans(std::span<const Span> spans, const BoardScene* scene, const LinkContext& context,
+               TargetHits& hits) {
     TextFlow flow;
     // A chip's pins (P8j) keep the code's colour and face, a dotted underline: a pin, not a part.
-    const bool pins = scope == LinkScope::Chip;
+    const bool pins = context.scope == LinkScope::Chip;
     for (std::size_t i = 0; i < spans.size(); ++i) {
-        const auto link = LinkAt(spans, i, design, scope, chip);
+        const auto link = LinkAt(spans, i, context);
         if (!link) {
             FlowSpan(flow, spans[i].text, spans[i].style, Colour(spans[i].style), false);
             continue;
@@ -86,22 +86,22 @@ void DrawSpans(std::span<const Span> spans, const BoardScene* scene, const Loade
         }
         BoardTarget target;
         if (link->net) {
-            target.net = design.nets.at(*link->net);
+            target.net = context.design.nets.at(*link->net);
         }
         for (const std::string& reference : link->references) {
             if (const auto component = scene->componentIndex(reference)) {
                 target.components.push_back(*component);
             }
         }
-        if (link->references.size() == 1 && target.components.size() == 1 &&
-            link->pins.size() > 1) {  // a range of the chip's pins: its pads, no one pad
-            for (const std::string& number : link->pins) {
+        if (link->set && target.components.size() == 1 && link->set->pins.size() > 1) {
+            // a Pin Group (P8m): its pads, no one pad
+            for (const std::string& number : link->set->pins) {
                 if (const auto pad = scene->padIndex(target.components.front(), number)) {
                     target.pads.push_back(*pad);
                 }
             }
-        } else if (link->references.size() == 1 && target.components.size() == 1 && link->pin) {
-            target.pad = scene->padIndex(target.components.front(), *link->pin);
+        } else if (link->set && target.components.size() == 1) {
+            target.pad = scene->padIndex(target.components.front(), link->set->pins.front());
         }
         if (target.components.empty() && !target.net) {
             continue;  // a part not on the Board
@@ -120,8 +120,8 @@ void DrawSpans(std::span<const Span> spans, const BoardScene* scene, const Loade
 
 // A pipe table: the header row in bold on a tinted band with a rule under it, each cell's text
 // wrapping at its column's edge.
-void DrawTable(const Block& table, const BoardScene* scene, const LoadedCircuit& design,
-               LinkScope scope, std::string_view chip, TargetHits& hits) {
+void DrawTable(const Block& table, const BoardScene* scene, const LinkContext& context,
+               TargetHits& hits) {
     std::size_t columns = 0;
     for (const auto& row : table.rows) {
         columns = std::max(columns, row.size());
@@ -147,7 +147,7 @@ void DrawTable(const Block& table, const BoardScene* scene, const LoadedCircuit&
                     if (r == 0) {
                         PushPageFont(PageFace::Bold);
                     }
-                    DrawSpans(table.rows[r][c], scene, design, scope, chip, hits);
+                    DrawSpans(table.rows[r][c], scene, context, hits);
                     if (r == 0) {
                         ImGui::PopFont();
                     }
@@ -268,14 +268,14 @@ std::string Displayable(std::string_view text) {
 }
 
 TargetHits FlowSpans(std::span<const Span> spans, const BoardScene* scene,
-                     const LoadedCircuit& design, LinkScope scope, std::string_view chip) {
+                     const LinkContext& context) {
     TargetHits hits;
-    DrawSpans(spans, scene, design, scope, chip, hits);
+    DrawSpans(spans, scene, context, hits);
     return hits;
 }
 
 TargetHits ManualView::draw(std::span<const Block> blocks, const BoardScene* scene,
-                            const LoadedCircuit& design, LinkScope scope, std::string_view chip) {
+                            const LinkContext& context) {
     TargetHits hits;
     bool open = true;
     for (const Block& block : blocks) {
@@ -295,7 +295,7 @@ TargetHits ManualView::draw(std::span<const Block> blocks, const BoardScene* sce
         }
         case BlockKind::Paragraph:
             if (open) {
-                DrawSpans(block.spans, scene, design, scope, chip, hits);
+                DrawSpans(block.spans, scene, context, hits);
                 ImGui::Spacing();
             }
             continue;
@@ -304,13 +304,13 @@ TargetHits ManualView::draw(std::span<const Block> blocks, const BoardScene* sce
                 ImGui::Bullet();
                 ImGui::SameLine();
                 ImGui::BeginGroup();
-                DrawSpans(block.spans, scene, design, scope, chip, hits);
+                DrawSpans(block.spans, scene, context, hits);
                 ImGui::EndGroup();
             }
             continue;
         case BlockKind::Table:
             if (open) {
-                DrawTable(block, scene, design, scope, chip, hits);
+                DrawTable(block, scene, context, hits);
                 ImGui::Spacing();
             }
             continue;

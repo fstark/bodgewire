@@ -232,15 +232,16 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
         switch (divider) {
         case Divider::User:
             if (manuals.user) {
-                board.route(user_.draw(manuals.user->blocks, scene, design, LinkScope::Machine));
+                board.route(user_.draw(manuals.user->blocks, scene,
+                                       {design, manuals.names, LinkScope::Machine}));
             } else {
                 ImGui::TextDisabled("no user manual");
             }
             break;
         case Divider::Service:
             if (manuals.service) {
-                board.route(
-                    service_.draw(manuals.service->blocks, scene, design, LinkScope::Machine));
+                board.route(service_.draw(manuals.service->blocks, scene,
+                                          {design, manuals.names, LinkScope::Machine}));
             } else {
                 ImGui::TextDisabled("no service manual");
             }

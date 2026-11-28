@@ -2,7 +2,7 @@
 
 ## Function
 
-The PET 2001's user port: a 24-way edge connector at the back of the board. Its letter side is the VIA's port A (`PA0`–`PA7`) with `CA1` and `CB2`, eight lines a program can read and write, and `CB2` the PET's sound. Its number side has the diagnostic pin `DIAG` (PIA1's `PA7`: grounded at reset, it runs the self-test), the two cassette read lines and the write line, two IEEE-488 lines, and the video signals for an outside monitor.
+The PET 2001's user port: a 24-way edge connector at the back of the board. Its letter side is the VIA's port A (`PA0-PA7`) with `CA1` and `CB2`, eight lines a program can read and write, and `CB2` the PET's sound. Its number side has the diagnostic pin `DIAG` (PIA1's `PA7`: grounded at reset, it runs the self-test), the two cassette read lines and the write line, two IEEE-488 lines, and the video signals for an outside monitor.
 
 Here it is a pin header with nothing plugged in. The PET's number row 1–12 is on the header's odd pads, its letter row A–N (no G or I) on the even pads, so each letter faces its number as on the edge.
 
@@ -21,11 +21,11 @@ Here it is a pin header with nothing plugged in. The PET's number row 1–12 is 
 - `GND2`, `GND3`: ground (pads 21, 23; PET 11, 12)
 - `GND4`: ground (pad 2, A)
 - `CA1`: VIA `CA1`, an input with its own edge flag (pad 4, B)
-- `PA0`–`PA7`: VIA port A (pads 6–20 even, PET C–L)
+- `PA0-PA7`: VIA port A (pads 6–20 even, PET C–L)
 - `CB2`: VIA `CB2`, the shift register's output: sound (pad 22, M)
 - `GND5`: ground (pad 24, N)
 
 ## Groups
 
-- `READ1`, `READ2`: the cassettes' read lines
-- `PA0`–`PA7`: VIA port A
+- `READ1-READ2` = `READ1` `READ2`: the cassettes' read lines
+- `PA0-PA7` = `PA0` `PA1` `PA2` `PA3` `PA4` `PA5` `PA6` `PA7`: VIA port A

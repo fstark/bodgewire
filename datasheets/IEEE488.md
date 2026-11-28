@@ -8,8 +8,8 @@ Here it is a pin header with nothing plugged in: the pins are only places to pro
 
 ## Pins
 
-- `DIO1`–`DIO4`: data 1–4 (pads 1, 3, 5, 7; PET 1–4)
-- `DIO5`–`DIO8`: data 5–8 (pads 2, 4, 6, 8; PET A–D)
+- `DIO1`, `DIO2`, `DIO3`, `DIO4`: data 1–4 (pads 1, 3, 5, 7; PET 1–4)
+- `DIO5`, `DIO6`, `DIO7`, `DIO8`: data 5–8 (pads 2, 4, 6, 8; PET A–D)
 - `EOI_N`: end or identify (pad 9, PET 5)
 - `REN`: remote enable, on ground on the PET (pad 10, E)
 - `DAV_N`: data valid (pad 11, 6)
@@ -19,8 +19,8 @@ Here it is a pin header with nothing plugged in: the pins are only places to pro
 - `SRQ_N`: service request (pad 19, 10)
 - `ATN_N`: attention (pad 21, 11)
 - `CHASSIS`: chassis ground (pad 23, 12)
-- `GND1`–`GND7`: ground (pads 12, 14, 16, 18, 20, 22, 24; PET F, H, J, K, L, M, N)
+- `GND1`, `GND2`, `GND3`, `GND4`, `GND5`, `GND6`, `GND7`: ground (pads 12, 14, 16, 18, 20, 22, 24; PET F, H, J, K, L, M, N)
 
 ## Groups
 
-- `DIO1`–`DIO8`: data
+- `DIO1-DIO8` = `DIO1` `DIO2` `DIO3` `DIO4` `DIO5` `DIO6` `DIO7` `DIO8`: data

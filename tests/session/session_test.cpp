@@ -26,9 +26,9 @@ namespace {
 // The Pin Groups of the Session's Machine, as `Load` gives them (P8l: from the Datasheets).
 void GivePinGroups(Session& session) {
     REQUIRE(session.machine());
-    session.analyzer().setPinGroups(LoadManuals(test::RootDir(), test::RootDir() / "datasheets",
-                                                session.machine()->designCircuit())
-                                        .manuals.pinGroups);
+    session.analyzer().setNames(LoadManuals(test::RootDir(), test::RootDir() / "datasheets",
+                                            session.machine()->designCircuit())
+                                    .manuals.names);
 }
 
 Session PuzzleSession(const std::string& name) {

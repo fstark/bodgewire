@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "../paths.hpp"
+#include "instruments/logic_analyzer.hpp"
 #include "manual/manual.hpp"
 #include "netlist/diagnostic.hpp"
 
@@ -35,7 +36,12 @@ TEST_CASE("manuals: every catalogue Part has a Datasheet", "[machines]") {
         const std::string file = "datasheets/" + std::string(part.name) + ".md";
         INFO(file);
         REQUIRE(std::filesystem::exists(kRoot / file));
-        CheckClean(CheckDatasheet(ParseMarkdown(Read(kRoot / file)), file, part));
+        const Markdown sheet = ParseMarkdown(Read(kRoot / file));
+        CheckClean(CheckDatasheet(sheet, file, part));
+        for (const NamedPins& group : DatasheetNames(sheet).groups) {  // one Shift-click (P8m)
+            INFO(group.name);
+            CHECK(group.pins.size() <= kChannels);
+        }
     }
 }
 
@@ -47,13 +53,13 @@ TEST_CASE("manuals: every Machine's manuals pass their checks", "[machines]") {
         auto design = LoadNetlistFile(test::NetlistPath(machine));
         REQUIRE(design.has_value());
         const auto dir = test::MachineDir(machine);
-        CheckClean(CheckUserManual(ParseMarkdown(Read(dir / "manuals" / "user.md")),
-                                   "manuals/user.md", **design));
-        CheckClean(CheckServiceManual(ParseMarkdown(Read(dir / "manuals" / "service.md")),
-                                      "manuals/service.md", **design));
-
         const LoadedManuals loaded = LoadManuals(dir, kRoot / "datasheets", **design);
         CheckClean(loaded.problems);
+        const ChipNamesByPart& names = loaded.manuals.names;
+        CheckClean(CheckUserManual(ParseMarkdown(Read(dir / "manuals" / "user.md")),
+                                   "manuals/user.md", **design, names));
+        CheckClean(CheckServiceManual(ParseMarkdown(Read(dir / "manuals" / "service.md")),
+                                      "manuals/service.md", **design, names));
         CHECK(loaded.manuals.user.has_value());
         CHECK(loaded.manuals.service.has_value());
         for (const LoadedPart& part : (*design)->parts) {

@@ -8,8 +8,8 @@ The inputs other than `CLK` are not read: interrupts, waits, bus requests and re
 
 ## Pins
 
-- `A0`–`A9`, `A10`–`A15`: address; `A0` is the lowest bit
-- `D0`–`D7`: data, driven during writes and outputs, floating otherwise; `D0` is the lowest bit
+- `A0-A15`: address; `A0` is the lowest bit
+- `D0-D7`: data, driven during writes and outputs, floating otherwise; `D0` is the lowest bit
 - `CLK`: clock, 3.25 MHz
 - `M1_N`: low during an opcode fetch or an interrupt acknowledge
 - `MREQ_N`: low while the address is a memory address (also during refresh)
@@ -25,5 +25,5 @@ The inputs other than `CLK` are not read: interrupts, waits, bus requests and re
 
 ## Groups
 
-- `A0`–`A15`: address; `A0` is the lowest bit
-- `D0`–`D7`: data; `D0` is the lowest bit
+- `A0-A15` = `A0` `A1` `A2` `A3` `A4` `A5` `A6` `A7` `A8` `A9` `A10` `A11` `A12` `A13` `A14` `A15`: address; `A0` is the lowest bit
+- `D0-D7` = `D0` `D1` `D2` `D3` `D4` `D5` `D6` `D7`: data; `D0` is the lowest bit
