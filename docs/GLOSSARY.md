@@ -251,6 +251,9 @@ _Avoid_: Spec sheet
 **Pin Mark**:
 A pin's symbol on a chip's pinout, and beside its name on the Board while it is hovered (P8j): an arrow into the chip (in), out of it (out, hollow for open collector), both ways; a bubble (active low, the `_N`); a pulse (a clock); a plain grey line (power); dashed (it goes nowhere). One colour for every kind: the shape tells them apart.
 
+**Pin Group**:
+A chip's pins that together carry one value, bit 0 first, listed in its Datasheet's `Groups` (P8l): a bus (`A0`–`A15`), a register's bits on one clock (`1D`–`8D`), a decoder's select, a gate's inputs (`2A`–`2D`, not `2Y`). A Shift-click on one of its pins with the Logic Analyzer clips it as one Channel Group. Not a Section (the pins of one unit, `1D 1CLK 1Q`) nor a Bus (a Machine's Nets).
+
 **Section**:
 A group of a Part's pins that work together, named by the digit their names start with (`3A`, `3B`, `3Y`: gate 3; `1D`, `1CLK`, `1Q`: flip-flop 1); pins with no digit (`CLK`, `CLR_N`) are shared by every section. Hovering a pin marks the pins it works with, on the page and on the Board (P8j).
 
@@ -351,7 +354,7 @@ _Avoid_: lane (that is the Logic Analyzer's row)
 What a Logic Analyzer recorded around one Trigger: every Channel over the same sample points. Not a Vetting's capture time (a simulated time a Vetting Script names: what a Machine shows there is a `Shown`).
 
 **Channel Group**:
-Logic Analyzer Channels read and triggered as one Bus value, shown in hex, such as `U1 A` for the 16 address Channels: clipped at once from one pin of a bus with `PIN | BUS` on `BUS` (or Shift), or made by hand (P8i: two pins ticked or more, then `GROUP`; a group ticked, `UNGROUP`).
+Logic Analyzer Channels read and triggered as one Bus value, shown in hex, such as `U1 A0-A15` for the 16 address Channels: clipped at once from one pin of a Pin Group with `PIN | BUS` on `BUS` (or Shift), named by the reference and the group's first and last pins (P8l), or made by hand (P8i: two pins ticked or more, then `GROUP`; a group ticked, `UNGROUP`; named `group 1`, its plate adding its width, `[3:0]`).
 _Avoid_: Bus (that is the circuit's group of Nets)
 
 **Marker**:

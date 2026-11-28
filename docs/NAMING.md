@@ -34,4 +34,4 @@ Allowed: `id`, `ttl`, `mos`, `vcd`, `rng`, `ff` (flip-flop), `clk`, `led`, `asm`
 
 ## Pin names
 
-Datasheet names in upper case, active-low with `_N` suffix: `CLK`, `D`, `Q`, `Q_N`, `CLR_N`.
+Datasheet names in upper case, active-low with `_N` suffix: `CLK`, `D`, `Q`, `Q_N`, `CLR_N`. A name says nothing of which pins carry one value: a leading digit is a unit (`1A`, gate 1) on one chip and a bit (`1D`, bit 1 of a register) on another; the Datasheet's `Groups` says it (P8l).
