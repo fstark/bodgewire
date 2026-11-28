@@ -3,10 +3,13 @@
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "sim/circuit.hpp"
 #include "sim/component.hpp"
@@ -59,6 +62,11 @@ struct PartInfo {
     // it takes none or needs a file (a ROM's contents).
     std::span<const PartParam> sample{};
 };
+
+// A Part's Pin Groups (P8l): each one value's pin names, bit 0 first, from its Datasheet's
+// `Groups` section; by Part name (PartInfo::name).
+using PinGroups = std::vector<std::vector<std::string>>;
+using PinGroupsByPart = std::map<std::string, PinGroups, std::less<>>;
 
 const PartInfo* FindPart(std::string_view name);  // nullptr if unknown
 std::span<const PartInfo> AllParts();

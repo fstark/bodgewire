@@ -11,3 +11,7 @@ All eight share their anodes: `CA1` and `CA2`, joined inside, go to +5 V (throug
 - `A`–`G`: segment cathodes; `A` pad 7, `B` pad 6, `C` pad 4, `D` pad 2, `E` pad 1 (square pad), `F` pad 9, `G` pad 10
 - `DP`: decimal point cathode, pad 5
 - `CA1`, `CA2`: common anode, pads 3 and 8, joined inside
+
+## Groups
+
+- `A`–`G`: segment cathodes

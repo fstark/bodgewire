@@ -9,3 +9,7 @@ Anywhere else (across the supply, between two driven lines, with no resistor on 
 ## Pins
 
 - `1`, `2`: the two ends; either way round
+
+## Groups
+
+None.

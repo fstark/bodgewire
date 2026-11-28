@@ -23,3 +23,8 @@ The keyboard is drawn in its own window. Keys are pressed with the mouse or type
 
 - `A8`, `A9`, `A10`–`A15`: the rows (pads 1–8), the address lines, read
 - `KB0`–`KB4`: the columns (pads 9–13), each pulled low through a diode by a held key on a low row, otherwise released to the board's pull-up
+
+## Groups
+
+- `A8`–`A15`: the rows
+- `KB0`–`KB4`: the columns

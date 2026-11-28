@@ -24,3 +24,8 @@ Here it is a pin header with nothing plugged in. The PET's number row 1–12 is 
 - `PA0`–`PA7`: VIA port A (pads 6–20 even, PET C–L)
 - `CB2`: VIA `CB2`, the shift register's output: sound (pad 22, M)
 - `GND5`: ground (pad 24, N)
+
+## Groups
+
+- `READ1`, `READ2`: the cassettes' read lines
+- `PA0`–`PA7`: VIA port A

@@ -20,6 +20,7 @@ namespace bw {
 struct Manuals {
     std::optional<Markdown> user, service;
     std::map<std::string, Markdown, std::less<>> datasheets;  // by Part name, Parts on the Machine
+    PinGroupsByPart pinGroups;  // P8l: each loaded Datasheet's Groups, by Part name
 };
 
 struct LoadedManuals {
@@ -70,6 +71,10 @@ std::vector<std::string> ExpandRange(std::string_view a, std::string_view b);
 // `1A`–`1D` expanded.
 std::vector<std::string> BulletPins(const Block& bullet);
 const Block* PinBullet(const Markdown& datasheet, std::string_view pin);  // nullptr if none
+
+// A Datasheet's `Groups` section (P8l): one entry a bullet, its BulletPins, bit 0 first. Empty for
+// `None.` or no section (CheckDatasheet reports the latter).
+PinGroups DatasheetGroups(const Markdown& datasheet);
 
 // Which links a page has: a chip's datasheet (shared by every Machine: its `CLK` or `D7` are pin
 // names, never the LED D7) only that chip's pins and ranges of them (P8j); a Machine's own

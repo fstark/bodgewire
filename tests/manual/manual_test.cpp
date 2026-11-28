@@ -297,11 +297,50 @@ TEST_CASE("manual: checks", "[manual]") {
     const std::string sheet =
         "# 74LS00 \u2014 quad 2-input NAND\n## Function\nNAND.\n## Pins\n"
         "- `1A`\u2013`4A`, `1B`\u2013`4B`: inputs\n- `1Y`\u2013`4Y`: outputs\n";
-    CHECK(Messages(CheckDatasheet(ParseMarkdown(sheet), "d.md", ls00)) ==
+    const std::string groups = "## Groups\n- `1A`, `1B`: inputs of gate 1\n";
+    CHECK(Messages(CheckDatasheet(ParseMarkdown(sheet + groups), "d.md", ls00)) ==
           std::vector<std::string>{"0: Pins: missing GND", "0: Pins: missing VCC"});
-    CHECK(CheckDatasheet(ParseMarkdown(sheet + "- `VCC`, `GND`: power\n"), "d.md", ls00).empty());
+    CHECK(CheckDatasheet(ParseMarkdown(sheet + "- `VCC`, `GND`: power\n" + groups), "d.md", ls00)
+              .empty());
     CHECK(Messages(CheckDatasheet(ParseMarkdown("# 74LS00X\n## Pins\n## Function\n"), "d.md", ls00))
-              .front() == "2: sections must be: Function, Pins");
+              .front() == "2: sections must be: Function, Pins, Groups");
+}
+
+TEST_CASE("manual: Groups parsed", "[manual]") {
+    const Markdown sheet = ParseMarkdown("# X\n## Function\nF.\n## Pins\n- `A`: a\n## Groups\n"
+                                         "- `A0`\u2013`A3`: address, `A0` the lowest bit\n"
+                                         "- `1A`, `1B`\n"
+                                         "- `Y0_N`\u2013`Y9_N`, `Y10_N`\u2013`Y11_N`: outputs\n");
+    const PinGroups groups = DatasheetGroups(sheet);
+    REQUIRE(groups.size() == 3);
+    CHECK(groups[0] == std::vector<std::string>{"A0", "A1", "A2", "A3"});
+    CHECK(groups[1] == std::vector<std::string>{"1A", "1B"});
+    REQUIRE(groups[2].size() == 12);
+    CHECK(groups[2].front() == "Y0_N");
+    CHECK(groups[2].back() == "Y11_N");
+    CHECK(DatasheetGroups(ParseMarkdown("# X\n## Groups\nNone.\n")).empty());
+    CHECK(DatasheetGroups(ParseMarkdown("# X\n## Pins\n- `A`: a\n")).empty());
+}
+
+TEST_CASE("manual: Groups checked", "[manual]") {
+    const PartInfo& ls00 = *FindPart("74LS00");
+    const std::string head = "# 74LS00 \u2014 quad 2-input NAND\n## Function\nNAND.\n## Pins\n"
+                             "- `1A`\u2013`4A`, `1B`\u2013`4B`: inputs\n- `1Y`\u2013`4Y`: outputs\n"
+                             "- `VCC`, `GND`: power\n## Groups\n";  // line 8
+    const auto check = [&](const std::string& groups) {
+        return Messages(CheckDatasheet(ParseMarkdown(head + groups), "d.md", ls00));
+    };
+    CHECK(check("None.\n").empty());
+    CHECK(check("- `1A`, `1B`\n- `1Y`\u2013`4Y`\n").empty());
+    CHECK(check("- `1A`, `1Q`\n") == std::vector<std::string>{"9: Groups: no pin 1Q"});
+    CHECK(check("- `1A`\n") == std::vector<std::string>{"9: Groups: a group of one pin"});
+    CHECK(check("- `1A`, `1B`\n- `1B`, `2B`\n") ==
+          std::vector<std::string>{"10: Groups: 1B in two groups"});
+    CHECK(check("None.\n- `1A`, `1B`\n") ==
+          std::vector<std::string>{"9: Groups: bullets, or None."});
+    const std::string missing = head.substr(0, head.find("## Groups"));
+    CHECK(Messages(CheckDatasheet(ParseMarkdown(missing), "d.md", ls00)).front() ==
+          "2: sections must be: Function, Pins, Groups");
 }
 
 TEST_CASE("manual: references in table cells", "[manual]") {

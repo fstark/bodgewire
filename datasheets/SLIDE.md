@@ -7,3 +7,7 @@ A single slide switch in a one-position DIP body: its two legs are joined while 
 ## Pins
 
 - `1`, `2`: the two legs, pads 1 and 2, joined while ON
+
+## Groups
+
+None.

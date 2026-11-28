@@ -13,3 +13,7 @@ The same pads as `DIGIT`, the common-anode digit: only the polarity differs.
 - `A`–`G`: segment anodes; `A` pad 7, `B` pad 6, `C` pad 4, `D` pad 2, `E` pad 1 (square pad), `F` pad 9, `G` pad 10
 - `DP`: decimal point anode, pad 5
 - `CC1`, `CC2`: common cathode, pads 3 and 8, joined inside
+
+## Groups
+
+- `A`–`G`: segment anodes

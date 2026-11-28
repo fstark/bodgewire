@@ -7,3 +7,7 @@ Two contacts joined while the button is held down, apart when it is released. Us
 ## Pins
 
 - `1`, `2`: the two contacts; either way round
+
+## Groups
+
+None.

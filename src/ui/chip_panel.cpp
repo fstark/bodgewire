@@ -518,9 +518,9 @@ TargetHits ChipPanel::draw(const BoardScene& scene, std::size_t component, const
         remember(hits, component);
         return hits;
     }
-    // Function, then Pins, both open (P8j: folding only hid them).
-    for (const auto& [heading, view] :
-         {std::pair{"Function", &function_}, std::pair{"Pins", &pins_}}) {
+    // Function, Pins and Groups (P8l), all open (P8j: folding only hid them).
+    for (const auto& [heading, view] : {std::pair{"Function", &function_},
+                                        std::pair{"Pins", &pins_}, std::pair{"Groups", &groups_}}) {
         ImGui::Spacing();
         PushPageFont(PageFace::Bold);
         ImGui::TextUnformatted(heading);

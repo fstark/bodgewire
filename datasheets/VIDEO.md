@@ -9,3 +9,7 @@ The 3-pin connector to the monitor. The monitor reads two logic signals: `VIDEO`
 - `VIDEO`: picture signal to the monitor, high is white
 - `SYNC_N`: sync to the monitor, active low
 - `GND`: 0 V
+
+## Groups
+
+None.

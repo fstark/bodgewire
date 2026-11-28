@@ -10,3 +10,7 @@ A crystal clock in a 14-pin metal can. As long as it has power, `OUT` is a stead
 - `NC1`–`NC6`, `NC9`, `NC10`–`NC13`: not connected
 - `VCC`: +5 V
 - `GND`: 0 V
+
+## Groups
+
+None.

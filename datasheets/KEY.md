@@ -7,3 +7,7 @@ A keyboard key switch (Cherry MX footprint) under a plain keycap with its legend
 ## Pins
 
 - `1`, `2`: the two contacts; either way round
+
+## Groups
+
+None.

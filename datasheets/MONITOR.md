@@ -19,3 +19,7 @@ As with the composite `VIDEO` connector, the monitor's own oscillators run sligh
 - `HDRIVE`: horizontal drive (pad 5)
 - `NC6`: not connected (pad 6)
 - `GND3`: ground (pad 7)
+
+## Groups
+
+None.

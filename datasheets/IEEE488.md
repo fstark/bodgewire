@@ -20,3 +20,7 @@ Here it is a pin header with nothing plugged in: the pins are only places to pro
 - `ATN_N`: attention (pad 21, 11)
 - `CHASSIS`: chassis ground (pad 23, 12)
 - `GND1`–`GND7`: ground (pads 12, 14, 16, 18, 20, 22, 24; PET F, H, J, K, L, M, N)
+
+## Groups
+
+- `DIO1`–`DIO8`: data

@@ -20,7 +20,7 @@ private:
     // The pin this frame's hits hover, for the next frame's group tint (P8j).
     void remember(const TargetHits& hits, std::size_t component);
 
-    ManualView function_, pins_;
+    ManualView function_, pins_, groups_;
     std::optional<std::size_t> shown_;       // the component drawn last
     std::optional<std::size_t> hoveredPad_;  // its pin hovered last frame
 };

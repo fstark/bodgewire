@@ -14,3 +14,7 @@ On the PET the motor line is the output of a transistor stage that switches 9 V;
 - `READ`: data from the deck (pad 4, D)
 - `WRITE`: data to the deck, VIA `PB3`, shared by both ports (pad 5, E)
 - `SENSE`: deck switch, grounded while a key is down: PIA1 `PA4` for #1, `PA5` for #2 (pad 6, F)
+
+## Groups
+
+None.

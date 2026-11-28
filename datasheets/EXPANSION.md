@@ -21,3 +21,8 @@ Here it is a pin header with nothing plugged in: upper contact n is pad 2n − 1
 - `A0`–`A3`: address bus (pads 14, 16, 18, 20; lower 7–10)
 - `A4`–`A9`, `A10`, `A11`, `A12`, `A13`, `A14`, `A15`: address bus, `A15` at pad 22 down to `A4` at pad 44 (even pads; lower 11–22)
 - `NC23`: not connected, the ZX81's ROMCS (pad 46, lower 23)
+
+## Groups
+
+- `D0`–`D7`: data
+- `A0`–`A15`: address

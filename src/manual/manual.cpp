@@ -277,10 +277,43 @@ std::vector<Diagnostic> CheckServiceManual(const Markdown& doc, std::string_view
     return problems.take();
 }
 
+namespace {
+
+// The `Groups` section (P8l): bullets only, or the one paragraph `None.`; each bullet two pins or
+// more of the Part's, no pin in two groups. A missing section is CheckShape's.
+void CheckGroups(const Markdown& doc, std::span<const std::string> names, Problems& problems) {
+    const std::span<const Block> section = Section(doc, "Groups");
+    const bool none = section.size() == 1 && section.front().kind == BlockKind::Paragraph &&
+                      Trim(PlainText(section.front().spans)) == "None.";
+    const bool bullets = !section.empty() && std::ranges::all_of(section, [](const Block& b) {
+        return b.kind == BlockKind::Bullet;
+    });
+    if (!section.empty() && !none && !bullets) {
+        problems.add(section.front().line, "Groups: bullets, or None.");
+        return;
+    }
+    std::set<std::string, std::less<>> seen;
+    for (const Block& bullet : bullets ? section : std::span<const Block>()) {
+        const std::vector<std::string> pins = BulletPins(bullet);
+        if (pins.size() < 2) {
+            problems.add(bullet.line, "Groups: a group of one pin");
+        }
+        for (const std::string& pin : pins) {
+            if (std::ranges::find(names, pin) == names.end()) {
+                problems.add(bullet.line, "Groups: no pin " + pin);
+            } else if (!seen.insert(pin).second) {
+                problems.add(bullet.line, "Groups: " + pin + " in two groups");
+            }
+        }
+    }
+}
+
+}  // namespace
+
 std::vector<Diagnostic> CheckDatasheet(const Markdown& doc, std::string_view file,
                                        const PartInfo& part) {
     Problems problems(file);
-    constexpr SectionRule kSections[] = {{"Function"}, {"Pins"}};
+    constexpr SectionRule kSections[] = {{"Function"}, {"Pins"}, {"Groups"}};
     CheckShape(doc, problems, kSections);
     const std::string title = Title(doc);
     if (!title.starts_with(part.name) ||
@@ -296,11 +329,13 @@ std::vector<Diagnostic> CheckDatasheet(const Markdown& doc, std::string_view fil
             }
         }
     }
-    for (const std::string& pin : PartPinNames(part)) {
+    const std::vector<std::string> names = PartPinNames(part);
+    for (const std::string& pin : names) {
         if (!covered.contains(pin)) {
             problems.add(0, "Pins: missing " + pin);
         }
     }
+    CheckGroups(doc, names, problems);
     return problems.take();
 }
 
@@ -457,6 +492,16 @@ std::vector<std::string> BulletPins(const Block& bullet) {
     return names;
 }
 
+PinGroups DatasheetGroups(const Markdown& datasheet) {
+    PinGroups groups;
+    for (const Block& block : Section(datasheet, "Groups")) {
+        if (block.kind == BlockKind::Bullet) {
+            groups.push_back(BulletPins(block));
+        }
+    }
+    return groups;
+}
+
 const Block* PinBullet(const Markdown& datasheet, std::string_view pin) {
     for (const Block& block : Section(datasheet, "Pins")) {
         if (block.kind != BlockKind::Bullet) {
@@ -593,6 +638,7 @@ LoadedManuals LoadManuals(const std::filesystem::path& dir, const std::filesyste
         const std::string shown = "datasheets/" + name + ".md";
         if (auto doc = load(datasheets / (name + ".md"), shown)) {
             report(CheckDatasheet(*doc, shown, *part.info));
+            loaded.manuals.pinGroups.emplace(name, DatasheetGroups(*doc));
             loaded.manuals.datasheets.emplace(name, std::move(*doc));
         }
     }

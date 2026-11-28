@@ -14,3 +14,7 @@ The keyboard runs on the Board's +5 V through `VCC` and `GND`. Without it, its o
 - `STROBE`: high for a moment after each key, once the code is steady
 - `VCC`: +5 V for the keyboard, from the Board
 - `GND`: 0 V
+
+## Groups
+
+- `D0`–`D6`: the key's code to the Board; `D0` is the lowest bit

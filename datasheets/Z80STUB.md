@@ -22,3 +22,8 @@ The inputs other than `CLK` are not read: interrupts, waits, bus requests and re
 - `INT_N`, `NMI_N`, `WAIT_N`, `BUSRQ_N`, `RESET_N`: inputs, not read by the stub
 - `VCC`: +5 V
 - `GND`: 0 V
+
+## Groups
+
+- `A0`–`A15`: address; `A0` is the lowest bit
+- `D0`–`D7`: data; `D0` is the lowest bit

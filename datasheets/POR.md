@@ -12,3 +12,7 @@ From power-on, `RST_N` pulls low for the time printed on the part, then lets go 
 - `NC2`, `NC3`, `NC5`–`NC7`: not connected
 - `VCC`: +5 V
 - `GND`: 0 V
+
+## Groups
+
+None.

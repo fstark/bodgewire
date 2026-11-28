@@ -9,3 +9,7 @@ Between two signal lines (the ZX80's data bus), it keeps them apart: a line that
 ## Pins
 
 - `1`, `2`: the two ends; either way round
+
+## Groups
+
+None.

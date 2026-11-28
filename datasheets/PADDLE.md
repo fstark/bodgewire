@@ -12,3 +12,7 @@ The controller runs on the Board's +5 V through `VCC` and `GND`. Without it, `OU
 - `OUT`: the pulse to the Board, high while it lasts
 - `VCC`: +5 V for the controller, from the Board
 - `GND`: 0 V
+
+## Groups
+
+None.
