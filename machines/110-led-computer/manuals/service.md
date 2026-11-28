@@ -55,13 +55,13 @@ What the logic probe shows on a working board. **P** is the pulse lamp: it stays
 | `D1` pin 2 to `D8` pin 2 | `L0` to `L7` | the same as the latch output on the same wire |
 | `U1.IRQ_N`, `U1.NMI_N`, `U1.RDY` | `IRQ_N`, `NMI_N`, `VCC` | H, steady |
 
-The logic analyzer sees what the probe cannot: each tick of the processor. Clip a group by shift-clicking one of its pins: `U1.A0` clips the address lines `U1 A`, `U1.D0` the data lines `U1 D`. A group's trigger is an address in hex.
+The logic analyzer sees what the probe cannot: each tick of the processor. Clip a group by shift-clicking one of its pins: `U1.A0` clips the address lines `U1 A0-A15`, `U1.D0` the data lines `U1 D0-D7`. A group's trigger is an address in hex.
 
 | Logic analyzer | A working board shows |
 |---|---|
-| The program starting. Clip the groups `U1 A` and `U1 D`, and `U1.SYNC`, `U5.Y7_N` and `U5.Y0_N`. Trigger on `U1 A` = F800. Sample every 100 ns; 1 µs a division. Arm, then press RESET | Just before the trigger, address FFFD reads F8: the start of the program. Then the addresses count F800, F801, F802… and the data reads A2, FF, 9A, D8, A9, 01, 85: the program's first bytes. `SYNC` is high on each new instruction. `ROM_N` stays low and `RAM_N` high |
-| A RAM write. Clip the groups `U1 A` and `U1 D`, and `U1.RW`, `U5.Y0_N` and `U6.2Y`. Trigger on `U6.2Y` falling. Sample every 20 ns; 200 ns a division. Arm, then press RESET | The first write: address 0000, data 01, the lit LED's note. `RW` and `RAM_N` are low for the whole tick. `WR_N` is low only for its second half, while the data lines hold the byte |
-| The LED write. Clip the groups `U1 A` and `U1 D`, and `U1.RW`, `U1.PHI0` and `U6.4Y`. Trigger on `U1 A` = 8000. Sample every 20 ns; 200 ns a division | One write about every eighth of a second, to address 8000. `RW` is low for the tick. In its second half, `PHI0` is high, the data lines hold the light (01 for `D1`, 02 for `D2`…) and `LATCH_CLK` is low. `LATCH_CLK` rises at the end of the tick: the LEDs take the byte then |
+| The program starting. Clip the groups `U1 A0-A15` and `U1 D0-D7`, and `U1.SYNC`, `U5.Y7_N` and `U5.Y0_N`. Trigger on `U1 A0-A15` = F800. Sample every 100 ns; 1 µs a division. Arm, then press RESET | Just before the trigger, address FFFD reads F8: the start of the program. Then the addresses count F800, F801, F802… and the data reads A2, FF, 9A, D8, A9, 01, 85: the program's first bytes. `SYNC` is high on each new instruction. `ROM_N` stays low and `RAM_N` high |
+| A RAM write. Clip the groups `U1 A0-A15` and `U1 D0-D7`, and `U1.RW`, `U5.Y0_N` and `U6.2Y`. Trigger on `U6.2Y` falling. Sample every 20 ns; 200 ns a division. Arm, then press RESET | The first write: address 0000, data 01, the lit LED's note. `RW` and `RAM_N` are low for the whole tick. `WR_N` is low only for its second half, while the data lines hold the byte |
+| The LED write. Clip the groups `U1 A0-A15` and `U1 D0-D7`, and `U1.RW`, `U1.PHI0` and `U6.4Y`. Trigger on `U1 A0-A15` = 8000. Sample every 20 ns; 200 ns a division | One write about every eighth of a second, to address 8000. `RW` is low for the tick. In its second half, `PHI0` is high, the data lines hold the light (01 for `D1`, 02 for `D2`…) and `LATCH_CLK` is low. `LATCH_CLK` rises at the end of the tick: the LEDs take the byte then |
 
 ## Troubleshooting
 

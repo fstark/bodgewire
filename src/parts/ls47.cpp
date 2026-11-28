@@ -55,9 +55,7 @@ std::uint8_t Ls47Segments(unsigned value, bool lampTestN, bool rippleBlankingInN
     return kGlyphs[value & 15u];
 }
 
-Ls47::Ls47(std::string reference) : Component(std::move(reference), Ls47Pins()) {
-    declarePinGroup("A-D", {"A", "B", "C", "D"});
-}
+Ls47::Ls47(std::string reference) : Component(std::move(reference), Ls47Pins()) {}
 
 SegmentCertainty ReadSegments(EvalContext& ctx) {
     unsigned known = 0;    // input bits read as 1

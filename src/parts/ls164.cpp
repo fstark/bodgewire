@@ -30,9 +30,7 @@ std::vector<PinSpec> Ls164Pins() {
 
 }  // namespace
 
-Ls164::Ls164(std::string reference) : Component(std::move(reference), Ls164Pins()) {
-    declarePinGroup("QA-QH", {"QA", "QB", "QC", "QD", "QE", "QF", "QG", "QH"});
-}
+Ls164::Ls164(std::string reference) : Component(std::move(reference), Ls164Pins()) {}
 
 void Ls164::powerOn(PowerOnContext& ctx) {
     for (std::size_t i = 0; i < kOutputs.size(); ++i) {

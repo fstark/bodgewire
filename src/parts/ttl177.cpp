@@ -39,10 +39,7 @@ bool Changed(const EvalContext& ctx, PinIndex pin) { return ctx.read(pin) != ctx
 
 }  // namespace
 
-Ttl177::Ttl177(std::string reference) : Component(std::move(reference), Ttl177Pins()) {
-    declarePinGroup("A-D", {"A", "B", "C", "D"});
-    declarePinGroup("QA-QD", {"QA", "QB", "QC", "QD"});
-}
+Ttl177::Ttl177(std::string reference) : Component(std::move(reference), Ttl177Pins()) {}
 
 void Ttl177::powerOn(PowerOnContext& ctx) {
     count_ = 0;

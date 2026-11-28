@@ -15,12 +15,21 @@
 #include "../machine/test_points.hpp"
 #include "../paths.hpp"
 #include "machine/crack.hpp"
+#include "manual/manual.hpp"
 #include "parts/ls47.hpp"
 
 using namespace bw;
 using namespace bw::literals;
 
 namespace {
+
+// The Pin Groups of the Session's Machine, as `Load` gives them (P8l: from the Datasheets).
+void GivePinGroups(Session& session) {
+    REQUIRE(session.machine());
+    session.analyzer().setPinGroups(LoadManuals(test::RootDir(), test::RootDir() / "datasheets",
+                                                session.machine()->designCircuit())
+                                        .manuals.pinGroups);
+}
 
 Session PuzzleSession(const std::string& name) {
     auto machine = LoadPuzzleFile(test::PuzzlePath(name));
@@ -189,12 +198,17 @@ TEST_CASE("session: clips", "[session]") {
 
 namespace {
 
-Session HeartbeatSession() {
+// `groups`: its Pin Groups given (P8l), as a bench has them.
+Session HeartbeatSession(bool groups = true) {
     auto machine = LoadNetlistMachine(test::HeartbeatNetlistPath());
     REQUIRE(machine.has_value());
     auto built = machine->build();
     REQUIRE(built.has_value());
-    return Session(std::move(*machine), std::move(*built));
+    Session session(std::move(*machine), std::move(*built));
+    if (groups) {
+        GivePinGroups(session);
+    }
+    return session;
 }
 
 }  // namespace
@@ -208,7 +222,7 @@ TEST_CASE("session: clip a group", "[session]") {
     REQUIRE(result->group == 0);
     REQUIRE(session.analyzer().groups().size() == 1);
     const ChannelGroup& group = session.analyzer().groups()[0];
-    CHECK(group.name == "U1 A");
+    CHECK(group.name == "U1 A0-A15");
     REQUIRE(group.channels.size() == 16);
     for (std::size_t b = 0; b < 16; ++b) {
         INFO(b);
@@ -221,26 +235,27 @@ TEST_CASE("session: clip a group", "[session]") {
     CHECK(session.analyzer().groupOf(0) == std::nullopt);
     CHECK(session.analyzer().groupOf(1) == 0);
 
-    // RW has no stem partner: clipped alone (already, so its Channel).
+    // RW is in no Pin Group: clipped alone (already, so its Channel).
     const auto alone = session.analyzer().clipGroup("U1", "RW");
     REQUIRE(alone.has_value());
     CHECK(alone->first == 0);
     CHECK_FALSE(alone->group.has_value());
 
     REQUIRE(session.analyzer().clipGroup("U1", "D0").has_value());
-    CHECK(session.analyzer().groups()[1].name == "U1 D");
-    // PHI0, PHI1, PHI2 share a stem too.
+    CHECK(session.analyzer().groups()[1].name == "U1 D0-D7");
+    // PHI0, PHI1, PHI2: the 6502 sheet groups its clocks too.
     const auto phi = session.analyzer().clipGroup("U1", "PHI2");
     REQUIRE(phi.has_value());
     REQUIRE(phi->group == 2);
-    CHECK(session.analyzer().groups()[2].name == "U1 PHI");
+    CHECK(session.analyzer().groups()[2].name == "U1 PHI0-PHI2");
     CHECK(session.analyzer().groups()[2].channels.size() == 3);
     CHECK_FALSE(session.analyzer().clipGroup("U99", "A0").has_value());
 }
 
-TEST_CASE("session: clip a bus the Part declares", "[session]") {
+TEST_CASE("session: clip a bus by letters", "[session]") {
     Session session = PuzzleSession("dark_led");  // U1-U5: 74LS161
-    // QA-QD have no digits: the 74LS161 declares them, QA bit 0 whichever pin is clicked.
+    GivePinGroups(session);
+    // QA-QD have no digits: the 74LS161's sheet lists them, QA bit 0 whichever pin is clicked.
     const auto q = session.analyzer().clipGroup("U1", "QC");
     REQUIRE(q.has_value());
     REQUIRE(q->group == 0);
@@ -261,7 +276,7 @@ TEST_CASE("session: clip a bus the Part declares", "[session]") {
     REQUIRE(enp.has_value());
     CHECK_FALSE(enp->group.has_value());
 
-    // A hand group of declared pins is ordered by bit, not reversed as given.
+    // A hand group of one Pin Group's pins is ordered by bit, not reversed as given.
     session.analyzer().ungroup(0);
     const auto qa = session.analyzer().clipAt("U1", "14");
     const auto qb = session.analyzer().clipAt("U1", "13");
@@ -285,7 +300,51 @@ TEST_CASE("session: group refused without enough channels", "[session]") {
     // U2 is the first 74LS244: 1A1-1A4 is a group of 4, 2 free.
     const auto result = session.analyzer().clipGroup("U2", "1A1");
     REQUIRE_FALSE(result.has_value());
-    CHECK(result.error() == "group U2 1A needs 4 channels, 2 free");
+    CHECK(result.error() == "group U2 1A1-1A4 needs 4 channels, 2 free");
+}
+
+TEST_CASE("session: clip a gate's inputs", "[session]") {
+    auto machine = LoadNetlistMachine(test::NetlistPath("test_pattern"));
+    REQUIRE(machine.has_value());
+    auto built = machine->build();
+    REQUIRE(built.has_value());
+    Session session(std::move(*machine), std::move(*built));
+    GivePinGroups(session);
+    const auto pinOf = [&](std::size_t channel) {
+        return session.analyzer().clips()[channel]->pin;
+    };
+    // U6, a 74LS20: 2A (pin 9) clips gate 2's four inputs, not 1A and 2A.
+    const auto gate = session.analyzer().clipGroup("U6", "9");
+    REQUIRE(gate.has_value());
+    REQUIRE(gate->group.has_value());
+    const ChannelGroup& inputs = session.analyzer().groups()[*gate->group];
+    CHECK(inputs.name == "U6 2A-2D");
+    CHECK_FALSE(inputs.hand);
+    REQUIRE(inputs.channels.size() == 4);
+    CHECK(pinOf(inputs.channels[0]) == "9");   // 2A, bit 0
+    CHECK(pinOf(inputs.channels[3]) == "13");  // 2D
+    // U11, a 74LS08: 1A (pin 1) clips 1A and 1B; 1Y (pin 3) the four outputs.
+    const auto pair = session.analyzer().clipGroup("U11", "1");
+    REQUIRE((pair && pair->group));
+    CHECK(session.analyzer().groups()[*pair->group].name == "U11 1A-1B");
+    CHECK(session.analyzer().groups()[*pair->group].channels.size() == 2);
+    const auto outputs = session.analyzer().clipGroup("U11", "3");
+    REQUIRE((outputs && outputs->group));
+    CHECK(session.analyzer().groups()[*outputs->group].name == "U11 1Y-4Y");
+    // U14, a 74LS74: two flip-flops, no group across them; 1D (pin 2) alone.
+    const auto d = session.analyzer().clipGroup("U14", "2");
+    REQUIRE(d.has_value());
+    CHECK_FALSE(d->group.has_value());
+    CHECK(pinOf(d->first) == "2");
+}
+
+TEST_CASE("session: no group without Datasheets", "[session]") {
+    Session session = HeartbeatSession(false);
+    const auto alone = session.analyzer().clipGroup("U1", "A3");
+    REQUIRE(alone.has_value());
+    CHECK_FALSE(alone->group.has_value());
+    CHECK(session.analyzer().clips()[alone->first]->pin == "12");  // A3
+    CHECK(session.analyzer().groups().empty());
 }
 
 TEST_CASE("session: unclip leaves the group", "[session]") {
@@ -973,6 +1032,7 @@ TEST_CASE("session: led computer with every instrument", "[session][slow]") {
     auto built = machine->build();
     REQUIRE(built.has_value());
     Session session(std::move(*machine), std::move(*built));
+    GivePinGroups(session);  // the Service Manual's Shift-clicks (P8l)
     session.setSpeed(Speed::Max);
     REQUIRE(session.leds().size() == 8);
     CHECK(session.leds()[0].reference == "D1");
@@ -1021,6 +1081,7 @@ TEST_CASE("session: bw1 with every instrument", "[session][slow]") {
     auto built = machine->build();
     REQUIRE(built.has_value());
     Session session(std::move(*machine), std::move(*built));
+    GivePinGroups(session);  // the Service Manual's Shift-clicks (P8l)
     session.setSpeed(Speed::Max);
     // Six common-cathode digits: 48 lamps. Built from the Board, each unconnected decimal point
     // has its pad's own Net: 13 + 6 lamp Nets.
@@ -1080,6 +1141,7 @@ TEST_CASE("session: bw2001 with every instrument", "[session][slow]") {
     auto built = machine->build();
     REQUIRE(built.has_value());
     Session session(std::move(*machine), std::move(*built));
+    GivePinGroups(session);  // the Service Manual's Shift-clicks (P8l)
     session.setSpeed(Speed::Max);
     REQUIRE(session.tv() != nullptr);  // the MONITOR connector, separate drives
     CHECK(session.inputs().matrixKeyboards() == std::vector<std::string>{"J5"});
@@ -1119,6 +1181,7 @@ TEST_CASE("session: bw80 with every instrument", "[session][slow]") {
     auto built = machine->build();
     REQUIRE(built.has_value());
     Session session(std::move(*machine), std::move(*built));
+    GivePinGroups(session);  // the Service Manual's Shift-clicks (P8l)
     session.setSpeed(Speed::Max);
     REQUIRE(session.tv() != nullptr);
     CHECK(session.inputs().matrixKeyboards() == std::vector<std::string>{"J3"});

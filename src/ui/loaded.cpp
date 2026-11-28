@@ -62,6 +62,7 @@ OpenedMachine Load(const std::filesystem::path& file,
         const auto dir = MachineDir(file);
         LoadedManuals manuals = LoadManuals(dir, DatasheetDir(dir), **result);
         PrintDiagnostics(manuals.problems);
+        // No Machine: nothing to clip, so no Pin Groups to give.
         return {Session(std::nullopt, std::move(*result)), file.stem().string(), "",
                 std::move(manuals)};
     }
@@ -80,8 +81,10 @@ OpenedMachine Load(const std::filesystem::path& file,
     const auto dir = MachineDir(file);
     LoadedManuals manuals = LoadManuals(dir, DatasheetDir(dir), machine->designCircuit());
     PrintDiagnostics(manuals.problems);
-    return {Session(std::move(*machine), std::move(*built)), std::move(title), std::move(brief),
-            std::move(manuals), std::move(faultLine)};
+    Session session(std::move(*machine), std::move(*built));
+    session.analyzer().setPinGroups(manuals.manuals.pinGroups);  // P8l: Shift-click's buses
+    return {std::move(session), std::move(title), std::move(brief), std::move(manuals),
+            std::move(faultLine)};
 }
 
 }  // namespace bw

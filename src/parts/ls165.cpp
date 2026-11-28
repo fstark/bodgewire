@@ -37,9 +37,7 @@ LogicValue Or(LogicValue a, LogicValue b) {
 
 }  // namespace
 
-Ls165::Ls165(std::string reference) : Component(std::move(reference), Ls165Pins()) {
-    declarePinGroup("A-H", {"A", "B", "C", "D", "E", "F", "G", "H"});
-}
+Ls165::Ls165(std::string reference) : Component(std::move(reference), Ls165Pins()) {}
 
 void Ls165::powerOn(PowerOnContext& ctx) {
     for (LogicValue& stage : stages_) {

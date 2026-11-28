@@ -7,24 +7,29 @@
 
 namespace bw {
 
-namespace {
-
-// The bus a Pin belongs to and its bit: a PinGroup the Part declares (QA-QD), else the digits in
-// its name (A0-A15, StemOf). Power and unconnected Pins belong to none.
-std::optional<NameStem> BusBitOf(const Component& part, std::size_t pin) {
-    const PinSpec& spec = part.pins()[pin];
-    if (spec.kind == PinKind::Power || spec.kind == PinKind::NoConnect) {
+std::optional<AnalyzerSetup::GroupHit> AnalyzerSetup::pinGroupOf(std::string_view reference,
+                                                                 PinIndex index) const {
+    if (build_->machine == nullptr) {
         return std::nullopt;
     }
-    for (const PinGroup& group : part.pinGroups()) {
-        if (const auto bit = std::ranges::find(group.pins, pin); bit != group.pins.end()) {
-            return NameStem{group.name, static_cast<std::uint32_t>(bit - group.pins.begin())};
+    const LoadedCircuit& design = build_->machine->designCircuit();
+    const auto part = std::ranges::find(design.parts, reference, &LoadedPart::reference);
+    const auto component = design.components.find(reference);
+    if (part == design.parts.end() || component == design.components.end()) {
+        return std::nullopt;
+    }
+    const auto groups = pinGroups_.find(part->info->name);
+    if (groups == pinGroups_.end()) {
+        return std::nullopt;
+    }
+    const std::string& name = component->second->pins()[index].name;
+    for (const std::vector<std::string>& pins : groups->second) {
+        if (const auto bit = std::ranges::find(pins, name); bit != pins.end()) {
+            return GroupHit{&pins, static_cast<std::size_t>(bit - pins.begin())};
         }
     }
-    return StemOf(spec.name);
+    return std::nullopt;
 }
-
-}  // namespace
 
 std::optional<PadLead> AnalyzerSetup::padLead(std::string_view reference,
                                               std::string_view pin) const {
@@ -98,17 +103,16 @@ std::expected<ClipGroupResult, std::string> AnalyzerSetup::clipGroup(std::string
     if (!lead) {
         return std::unexpected("no such pin");
     }
-    std::optional<NameStem> stem;  // a resistor's, a capacitor's pad: none, clipped alone
-    std::vector<std::pair<std::uint32_t, std::string>> members;  // bit, pin number
-    if (lead->chip) {
-        const Component& part =
-            *build_->machine->designCircuit().components.find(reference)->second;
-        stem = BusBitOf(part, lead->index);
-        const auto pins = part.pins();
-        for (std::size_t p = 0; stem && p < pins.size(); ++p) {
-            const auto other = BusBitOf(part, p);
-            if (other && other->stem == stem->stem) {
-                members.emplace_back(other->index, std::to_string(p + 1));
+    // A resistor's, a capacitor's pad, or a pin in no Pin Group: clipped alone.
+    const auto hit = lead->chip ? pinGroupOf(reference, lead->index) : std::nullopt;
+    std::vector<std::string> members;  // pin numbers, bit 0 first
+    if (hit) {
+        const auto pins =
+            build_->machine->designCircuit().components.find(reference)->second->pins();
+        for (const std::string& name : *hit->pins) {
+            // A name the Part lacks (a Datasheet failing its check): skipped.
+            if (const auto p = std::ranges::find(pins, name, &PinSpec::name); p != pins.end()) {
+                members.push_back(std::to_string(p - pins.begin() + 1));
             }
         }
     }
@@ -119,12 +123,9 @@ std::expected<ClipGroupResult, std::string> AnalyzerSetup::clipGroup(std::string
         }
         return ClipGroupResult{*channel, std::nullopt};
     }
-    std::ranges::sort(members);
-    std::string name = stem->stem;
-    std::erase(name, '#');
-    name = std::format("{} {}", reference, name);
+    std::string name = std::format("{} {}-{}", reference, hit->pins->front(), hit->pins->back());
     const auto needed = static_cast<std::size_t>(std::ranges::count_if(
-        members, [&](const auto& m) { return !clipAt(reference, m.second).has_value(); }));
+        members, [&](const std::string& m) { return !clipAt(reference, m).has_value(); }));
     const auto free =
         static_cast<std::size_t>(std::ranges::count_if(clips_, [](const auto& c) { return !c; }));
     if (needed > free) {
@@ -132,7 +133,7 @@ std::expected<ClipGroupResult, std::string> AnalyzerSetup::clipGroup(std::string
             std::format("group {} needs {} channels, {} free", name, needed, free));
     }
     std::vector<std::size_t> channels;
-    for (const auto& [index, number] : members) {
+    for (const std::string& number : members) {
         channels.push_back(*clip(reference, number));
     }
     for (const std::size_t channel : channels) {
@@ -157,29 +158,27 @@ std::optional<std::size_t> AnalyzerSetup::group(std::vector<std::size_t> channel
     if (channels.size() < 2) {
         return std::nullopt;
     }
-    std::vector<std::pair<std::uint32_t, std::size_t>> stems;  // stem index, Channel
+    std::vector<std::pair<std::size_t, std::size_t>> bits;  // bit in the Pin Group, Channel
+    const std::vector<std::string>* shared = nullptr;       // the one Pin Group, if all share it
+    bool one = true;
     for (const std::size_t channel : channels) {
         if (channel >= kChannels || !clips_[channel] ||
             std::ranges::count(channels, channel) != 1) {
             return std::nullopt;
         }
         const PadLead& clip = *clips_[channel];
-        const auto stem =
-            clip.chip ? BusBitOf(*build_->machine->designCircuit().components.at(clip.reference),
-                                 clip.index)
-                      : std::nullopt;
-        if (stem) {
-            stems.emplace_back(stem->index, channel);
+        const auto hit = clip.chip ? pinGroupOf(clip.reference, clip.index) : std::nullopt;
+        one = one && hit && (shared == nullptr || hit->pins == shared) &&
+              clip.reference == clips_[channels.front()]->reference;
+        if (hit) {
+            shared = hit->pins;
+            bits.emplace_back(hit->bit, channel);
         }
     }
-    std::ranges::sort(stems);
-    const bool byStem =
-        stems.size() == channels.size() &&
-        std::ranges::adjacent_find(stems, {}, &std::pair<std::uint32_t, std::size_t>::first) ==
-            stems.end();
-    if (byStem) {
+    if (one) {
+        std::ranges::sort(bits);
         channels.clear();
-        for (const auto& [index, channel] : stems) {
+        for (const auto& [bit, channel] : bits) {
             channels.push_back(channel);
         }
     } else {
@@ -193,7 +192,7 @@ std::optional<std::size_t> AnalyzerSetup::group(std::vector<std::size_t> channel
         groups_, [&](const ChannelGroup& g) { return g.name == std::format("group {}", n); })) {
         ++n;
     }
-    groups_.push_back({std::format("group {}", n), std::move(channels)});
+    groups_.push_back({std::format("group {}", n), std::move(channels), true});
     return groups_.size() - 1;
 }
 

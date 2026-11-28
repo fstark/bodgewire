@@ -7,9 +7,11 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "instruments/logic_analyzer.hpp"
+#include "parts/catalogue.hpp"
 #include "runner/analyzer_consumer.hpp"
 #include "session/leads.hpp"
 
@@ -17,8 +19,9 @@ namespace bw {
 
 // Analyzer Channels read as one Bus value.
 struct ChannelGroup {
-    std::string name;                   // "U1 A"; hand-made: "group 1"
+    std::string name;                   // "U1 A0-A15"; hand-made: "group 1"
     std::vector<std::size_t> channels;  // bit 0 first
+    bool hand = false;                  // made by GROUP, not from a Pin Group (P8l)
 };
 
 // One row of the analyzer's screen (P8i): a Channel Group, or a Clip in none.
@@ -29,7 +32,7 @@ struct AnalyzerRow {
 
 struct ClipGroupResult {
     std::size_t first;                 // a Channel of the clicked pin
-    std::optional<std::size_t> group;  // nullopt: the pin had no stem partner, clipped alone
+    std::optional<std::size_t> group;  // nullopt: the pin is in no Pin Group, clipped alone
 };
 
 // The Logic Analyzer as the player set it up (Session::analyzer()): its Clips, Channel Groups and
@@ -46,16 +49,16 @@ public:
     std::optional<std::size_t> clipAt(std::string_view reference, std::string_view pin) const;
     std::span<const std::optional<PadLead>, kChannels> clips() const { return clips_; }
     std::optional<NetId> net(std::size_t channel) const { return config_.nets[channel]; }
-    // The pin's group on its chip: the pins sharing its name stem (StemOf; not power or
-    // no-connect), at least 2, each clipped in bit order to the lowest free Channel, those already
-    // clipped moved into the group. A pin with no partner is clipped alone. Errors (reason text):
-    // no Machine or unknown pin, not enough free Channels.
+    // The pin's Pin Group (P8l: its Part's Datasheet's, setPinGroups), each pin clipped in bit
+    // order to the lowest free Channel, those already clipped moved into the group; named by the
+    // reference and its first and last pins ("U6 2A-2D"). A pin in none, or with no groups set,
+    // is clipped alone. Errors (reason text): no Machine or unknown pin, not enough free Channels.
     std::expected<ClipGroupResult, std::string> clipGroup(std::string_view reference,
                                                           std::string_view pin);
     void unclipGroup(std::size_t group);  // unclips every member
-    // Hand grouping of at least 2 clipped Channels, taken out of their groups; ordered by their
-    // pins' StemOf index when all have one and they differ, else as given (first = most
-    // significant). nullopt: fewer than 2, or a free Channel.
+    // Hand grouping of at least 2 clipped Channels, taken out of their groups; in bit order when
+    // all are one chip's pins of one Pin Group, else as given (first = most significant).
+    // nullopt: fewer than 2, or a free Channel.
     std::optional<std::size_t> group(std::vector<std::size_t> channels);
     void ungroup(std::size_t group);  // members stay clipped with their conditions
     // Sets each member's condition from a bus pattern (ParseBusPattern); false: refused.
@@ -76,6 +79,8 @@ public:
     bool inCapture(const Capture& capture, std::span<const std::size_t> channels) const;
     // A power-on (Session::powerOn, before the runner's): arms when something is clipped (P8i).
     void poweringOn();
+    // The Pin Groups of the Machine's Parts (P8l: its Datasheets'), by Part name; none until set.
+    void setPinGroups(PinGroupsByPart groups) { pinGroups_ = std::move(groups); }
 
     void setSettings(const AnalyzerSettings& settings);
     const AnalyzerSettings& settings() const { return config_.settings; }
@@ -90,6 +95,13 @@ private:
     std::optional<PadLead> padLead(std::string_view reference, std::string_view pin) const;
     void configure();                      // config_ with this build's Nets, to the consumer
     void leaveGroup(std::size_t channel);  // a group left with one member is erased
+    // The Pin Group holding `reference`'s pin `index` (pin number - 1) and the pin's bit in it;
+    // nullopt for a passive Part, a pin in none, or no groups.
+    struct GroupHit {
+        const std::vector<std::string>* pins;
+        std::size_t bit;
+    };
+    std::optional<GroupHit> pinGroupOf(std::string_view reference, PinIndex index) const;
 
     const SessionBuild* build_;
     AnalyzerConsumer* consumer_ = nullptr;
@@ -97,6 +109,7 @@ private:
     std::vector<std::size_t> order_;    // the clipped Channels, top to bottom (P8i)
     std::vector<ChannelGroup> groups_;  // disjoint; erasing one renumbers the later ones
     AnalyzerConfig config_;             // nets filled per build
+    PinGroupsByPart pinGroups_;         // P8l
 };
 
 }  // namespace bw

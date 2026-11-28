@@ -32,10 +32,7 @@ LogicValue Bit(std::uint8_t count, std::size_t bit) { return (count >> bit) & 1u
 
 }  // namespace
 
-Ls161::Ls161(std::string reference) : Component(std::move(reference), Ls161Pins()) {
-    declarePinGroup("A-D", {"A", "B", "C", "D"});
-    declarePinGroup("QA-QD", {"QA", "QB", "QC", "QD"});
-}
+Ls161::Ls161(std::string reference) : Component(std::move(reference), Ls161Pins()) {}
 
 void Ls161::powerOn(PowerOnContext& ctx) {
     count_ = 0;

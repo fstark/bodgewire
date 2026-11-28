@@ -1,7 +1,6 @@
 #include "instruments/logic_analyzer.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <utility>
 
 namespace bw {
@@ -108,25 +107,6 @@ std::string FormatBusPattern(std::span<const TriggerCondition> conditions) {
         }
     }
     return text;
-}
-
-std::optional<NameStem> StemOf(std::string_view pin) {
-    std::size_t end = pin.size();
-    while (end > 0 && std::isdigit(static_cast<unsigned char>(pin[end - 1])) == 0) {
-        --end;
-    }
-    if (end == 0) {
-        return std::nullopt;
-    }
-    std::size_t begin = end;
-    while (begin > 0 && std::isdigit(static_cast<unsigned char>(pin[begin - 1])) != 0) {
-        --begin;
-    }
-    std::uint32_t index = 0;
-    for (std::size_t i = begin; i < end; ++i) {
-        index = index * 10 + static_cast<std::uint32_t>(pin[i] - '0');
-    }
-    return NameStem{std::string(pin.substr(0, begin)) + "#" + std::string(pin.substr(end)), index};
 }
 
 void AnalyzerState::powerOn() {

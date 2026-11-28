@@ -119,11 +119,4 @@ std::optional<std::vector<TriggerCondition>> ParseBusPattern(std::string_view pa
 // else (partly Any, or an edge) is ?.
 std::string FormatBusPattern(std::span<const TriggerCondition> conditions);
 
-struct NameStem {
-    std::string stem;     // the pin name with its last digit run replaced by '#': "A#", "#Q"
-    std::uint32_t index;  // that digit run's value
-    bool operator==(const NameStem&) const = default;
-};
-std::optional<NameStem> StemOf(std::string_view pin);  // nullopt: no digit in the name
-
 }  // namespace bw

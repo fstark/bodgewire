@@ -31,9 +31,7 @@ bool Changed(const EvalContext& ctx, PinIndex pin) { return ctx.rose(pin) || ctx
 
 }  // namespace
 
-Ls154::Ls154(std::string reference) : Component(std::move(reference), Ls154Pins()) {
-    declarePinGroup("A-D", {"A", "B", "C", "D"});
-}
+Ls154::Ls154(std::string reference) : Component(std::move(reference), Ls154Pins()) {}
 
 void Ls154::evaluate(EvalContext& ctx) {
     const LogicValue g1 = ctx.read(kG1N);

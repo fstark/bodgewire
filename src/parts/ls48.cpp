@@ -34,9 +34,7 @@ std::vector<PinSpec> Ls48Pins() {
 
 }  // namespace
 
-Ls48::Ls48(std::string reference) : Component(std::move(reference), Ls48Pins()) {
-    declarePinGroup("A-D", {"A", "B", "C", "D"});
-}
+Ls48::Ls48(std::string reference) : Component(std::move(reference), Ls48Pins()) {}
 
 void Ls48::evaluate(EvalContext& ctx) {
     const SegmentCertainty segments = ReadSegments(ctx);

@@ -740,8 +740,11 @@ bool AnalyzerWindow::draw(bool& open, Session& session) {
             nameX += 14;
         }
         const std::string name =
-            isGroup ? std::format("{}[{}:0]", group->name, group->channels.size() - 1)
-                    : setup.label(row.channel);
+            // A Pin Group's name shows its range (P8l: "U1 A0-A15"); a hand group's width.
+            isGroup
+                ? (group->hand ? std::format("{}[{}:0]", group->name, group->channels.size() - 1)
+                               : group->name)
+                : setup.label(row.channel);
         const float closeX = laneX0 - 6 - kCloseKey;
         const float keyW = isGroup ? kBusKey : kBitKey;
         const float keyX = closeX - 4 - keyW;

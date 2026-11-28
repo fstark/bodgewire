@@ -395,15 +395,3 @@ TEST_CASE("analyzer: FormatBusPattern", "[instruments]") {
     CHECK(FormatBusPattern(std::vector{Rise, Low, Low, Low, High}) == "1?");
     CHECK(FormatBusPattern(std::vector{High, High, High}) == "7");
 }
-
-TEST_CASE("analyzer: StemOf", "[instruments]") {
-    CHECK(StemOf("A0") == NameStem{"A#", 0});
-    CHECK(StemOf("A15") == NameStem{"A#", 15});
-    CHECK(StemOf("1Q") == NameStem{"#Q", 1});
-    CHECK(StemOf("8Q") == NameStem{"#Q", 8});
-    CHECK(StemOf("1A1") == NameStem{"1A#", 1});
-    CHECK(StemOf("2A1") == NameStem{"2A#", 1});
-    CHECK(StemOf("I/O1") == NameStem{"I/O#", 1});
-    CHECK(StemOf("Y7_N") == NameStem{"Y#_N", 7});
-    CHECK(StemOf("RW") == std::nullopt);
-}

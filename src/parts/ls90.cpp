@@ -39,9 +39,7 @@ LogicValue Level(bool bit, bool unknown) { return unknown ? X : (bit ? One : Zer
 
 }  // namespace
 
-Ls90::Ls90(std::string reference) : Component(std::move(reference), Ls90Pins()) {
-    declarePinGroup("QA-QD", {"QA", "QB", "QC", "QD"});
-}
+Ls90::Ls90(std::string reference) : Component(std::move(reference), Ls90Pins()) {}
 
 void Ls90::powerOn(PowerOnContext& ctx) {
     unknownA_ = false;
