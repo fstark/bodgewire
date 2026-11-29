@@ -31,10 +31,10 @@ TEST_CASE("bench options: no file opens the launcher", "[view]") {
 
 TEST_CASE("bench options: a file's bench flags", "[view]") {
     const auto options =
-        Parse({"m.bwp",   "--probe",         "U1.3",     "--hook",   "U1.1,U2.2", "--focus",
-               "scope",   "--pop",           "tv,scope", "--run",    "max",       "--side",
-               "back",    "--binder-height", "120%",     "--brief",  "10:-5",     "--contents",
-               "U3:code", "--debug",         "--manual", "datasheet"});
+        Parse({"m.bwp",   "--probe",         "U1.3",     "--hook",    "U1.1,U2.2", "--focus",
+               "scope",   "--pop",           "tv,scope", "--run",     "max",       "--side",
+               "back",    "--binder-height", "120%",     "--brief",   "10:-5",     "--contents",
+               "U3:code", "--debug",         "--manual", "datasheet", "--sheets",  "U4,U5"});
     REQUIRE(options.has_value());
     CHECK(options->file == "m.bwp");
     const BenchOptions& bench = options->bench;
@@ -51,6 +51,10 @@ TEST_CASE("bench options: a file's bench flags", "[view]") {
     CHECK(bench.contents->second == ContentsView::Code);
     CHECK(bench.debug);
     CHECK(bench.manual == Divider::Datasheets);
+    CHECK(bench.sheets == std::vector<SheetOption>{{"U4", false}, {"U5", false}});
+    const auto sheet = Parse({"m.bwp", "--sheets", "U1", "--manual", "sheet"});
+    REQUIRE(sheet.has_value());
+    CHECK(sheet->bench.manual == Divider::Sheet);
 }
 
 TEST_CASE("bench options: usage errors", "[view]") {
@@ -63,6 +67,9 @@ TEST_CASE("bench options: usage errors", "[view]") {
     CHECK(Parse({"m.bwp", "--binder-height", "300%"}).error().empty());
     CHECK(Parse({"m.bwp", "--hook", "A1.1,A1.2,A1.3,A1.4,A1.5"}).error().empty());
     CHECK(Parse({"m.bwp", "--leave", "--reset"}).error().empty());
+    CHECK(Parse({"m.bwp", "--sheets", "U1,U2,U3,U4"}).error().empty());  // three at most (P8o)
+    CHECK(Parse({"m.bwp", "--sheets", "U1:in"}).error().empty());
+    CHECK(Parse({"m.bwp", "--manual", "sheet"}).error().empty());   // none pinned
     CHECK_FALSE(Parse({"m.bwp", "--type", "J1"}).error().empty());  // ParseTyping says why
 }
 
@@ -70,7 +77,8 @@ TEST_CASE("bench options: the usage lists every flag", "[view]") {
     const std::string usage = Usage();
     CHECK(usage.starts_with("usage: bw_ui [file.bwn|file.bwp|random.bwr] [--machines DIR]"));
     CHECK(usage.contains("[--seed N]"));
-    CHECK(usage.contains("[--manual user|service|datasheet|repairs|giveup]"));
+    CHECK(usage.contains("[--manual user|service|datasheet|repairs|giveup|sheet]"));
+    CHECK(usage.contains("[--sheets REF[:out],...]"));
     CHECK(usage.contains("[--show-fault]"));
     CHECK(usage.contains("[--probe REF.PIN]"));
     CHECK(usage.contains("[--debug]"));

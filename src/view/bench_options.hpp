@@ -31,6 +31,9 @@ namespace bw {
 
 // How a bench starts (bw_ui's flags past the file): the state a player would reach by hand, set
 // up for tests and screenshots. Applied by the bench (ui/bench_setup.hpp).
+// A --sheets item (P8o): a chip's reference, torn out (true) or pinned.
+using SheetOption = std::pair<std::string, bool>;
+
 struct BenchOptions {
     std::optional<std::string> probe;  // REF.PIN
     std::vector<std::string> repair;
@@ -68,6 +71,8 @@ struct BenchOptions {
     // --contents: the binder out at a memory chip's Contents, at a view (P6p).
     std::optional<std::pair<std::string, std::optional<ContentsView>>> contents;
     bool showFault = false;  // --show-fault: the binder's Give up page, its Fault shown (P8d)
+    // --sheets: chips' pages pinned on the binder's tabs, in order, or (true) torn out (P8o).
+    std::vector<SheetOption> sheets;
 };
 
 // bw_ui's command line.

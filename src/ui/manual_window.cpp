@@ -1,7 +1,9 @@
 #include "ui/manual_window.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <numbers>
 #include <string_view>
 
@@ -11,7 +13,10 @@
 #include "ui/bench.hpp"
 #include "ui/controls.hpp"
 #include "ui/page_fonts.hpp"
+#include "ui/touch.hpp"
 #include "view/bench_places.hpp"
+#include "view/case_strip.hpp"
+#include "view/fingers.hpp"
 #include "view/reading_size.hpp"
 
 namespace bw {
@@ -47,7 +52,7 @@ constexpr ImU32 kRing = IM_COL32(190, 190, 198, 255);
 constexpr ImU32 kRingDark = IM_COL32(110, 110, 120, 255);
 constexpr ImU32 kInk = IM_COL32(30, 30, 35, 255);
 constexpr ImU32 kTabRule = IM_COL32(0, 0, 0, 50);
-constexpr ImU32 kSizeKey = IM_COL32(46, 74, 135, 255);  // the cover, raised
+constexpr ImU32 kSizeKeyFill = IM_COL32(46, 74, 135, 255);  // the cover, raised
 constexpr ImU32 kSizeKeyInk = IM_COL32(235, 232, 220, 255);
 constexpr ImU32 kSizeKeyPip = IM_COL32(110, 135, 185, 255);
 
@@ -64,6 +69,55 @@ constexpr std::array<Tab, 6> kTabs{{
     {Divider::Contents, "Contents", IM_COL32(200, 185, 235, 255)},  // P6p: once opened
     {Divider::GiveUp, "Give up", IM_COL32(225, 222, 212, 255)},     // P8d: a Random fault's
 }};
+
+// A pinned sheet's tab (P8o): Datasheets' blue, lighter.
+constexpr ImU32 kSheetTab = IM_COL32(200, 220, 245, 255);
+
+// A slot down the tab strip (P8o): a divider's tab, a pinned sheet's, or the dashed slot.
+struct Slot {
+    enum class Kind : std::uint8_t { Tab, Sheet, Drop } kind;
+    std::size_t index;  // the kTabs entry, or the sheet's
+    Box box;            // its visible part: from its top to the next one's (the last, whole)
+};
+
+// Where something can be dropped (P8o): a rectangle's outline in dashes.
+void DashedRect(ImDrawList& list, ImVec2 min, ImVec2 max, ImU32 colour) {
+    constexpr float kDash = 5, kGap = 4;
+    const auto dashes = [&](ImVec2 a, ImVec2 b) {
+        const float length = std::hypot(b.x - a.x, b.y - a.y);
+        const ImVec2 d{(b.x - a.x) / length, (b.y - a.y) / length};
+        for (float s = 0; s < length; s += kDash + kGap) {
+            const float e = std::min(s + kDash, length);
+            list.AddLine({a.x + d.x * s, a.y + d.y * s}, {a.x + d.x * e, a.y + d.y * e}, colour,
+                         1.5f);
+        }
+    };
+    dashes(min, {max.x, min.y});
+    dashes({max.x, min.y}, max);
+    dashes(max, {min.x, max.y});
+    dashes({min.x, max.y}, min);
+}
+
+// A pinned sheet's label (P8o), centred between `left` and `right` in a tab at `top`: its
+// reference over its Part, the Part shrunk to fit.
+void DrawSheetLabel(ImDrawList& list, const BoardScene& scene, std::size_t chip, float left,
+                    float right, float top) {
+    ImFont* font = ImGui::GetFont();
+    const float size = ImGui::GetFontSize();
+    const std::string& reference = scene.board().components[chip].reference;
+    const std::string part(scene.partName(chip));
+    const float room = right - left - 6;
+    const float referenceWidth = ImGui::CalcTextSize(reference.c_str()).x;
+    const float partWidth = ImGui::CalcTextSize(part.c_str()).x;
+    const float partSize = partWidth > room ? size * room / partWidth : size;
+    const float y = top + (kTabHeight - 2 * size) / 2;
+    list.AddText(font, size, {left + (right - left - referenceWidth) / 2, y}, kInk,
+                 reference.c_str());
+    const float shrunk = partWidth * partSize / size;
+    list.AddText(font, partSize,
+                 {left + (right - left - shrunk) / 2, y + size + (size - partSize) / 2}, kInk,
+                 part.c_str());
+}
 
 const char* PageId(Divider divider) {
     switch (divider) {
@@ -177,8 +231,12 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
     }
     PlaceNext(BenchObject::Manual, {600, 600 * kAspect * stretch_});
     // Resized freely, from any edge or corner (P6o): a taller or wider binder shows more.
-    ImGui::SetNextWindowSizeConstraints({kMinWidth, kMinWidth * kAspect * kMinStretch},
-                                        {FLT_MAX, FLT_MAX});
+    // At least tall enough for its tabs kMinTabStep apart (P8o): nine need more than six.
+    const float tabsHeight =
+        TabsBottom(tabCount(board.scene() != nullptr, fault != nullptr), kTabTop, kTabHeight) +
+        kCoverEdge + kSizeKeyHeight + 6;
+    ImGui::SetNextWindowSizeConstraints(
+        {kMinWidth, std::max(kMinWidth * kAspect * kMinStretch, tabsHeight)}, {FLT_MAX, FLT_MAX});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, kCover);
@@ -204,7 +262,7 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
     if (binder_.divider() == Divider::GiveUp && fault == nullptr) {
         binder_.turn(Divider::User);  // not a Random fault's bench
     }
-    tabs(scene != nullptr, fault != nullptr);
+    tabs(board, fault != nullptr);
     readingSizeKey();
     const Divider divider = binder_.divider();
     const ImVec2 page{at.x + kSpine + 24, at.y + kCoverEdge + 10};
@@ -216,7 +274,8 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
     // Each chip's page is a child of its own (P8j): ImGui keeps each one's scroll.
     const BinderPlace shown = shownPage(board);
     std::string id = PageId(divider);
-    if (shown.divider == Divider::Datasheets && shown.chip && scene) {
+    if ((shown.divider == Divider::Datasheets || shown.divider == Divider::Sheet) && shown.chip &&
+        scene) {
         id += " " + scene->board().components[*shown.chip].reference;
     }
     // Back, Forward (and on a chip's page All chips) above every page, fixed: never scrolled
@@ -263,7 +322,12 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
                 giveUp(*fault);
             }
             break;
-        case Divider::Sheet:  // P8o: drawn from phase 2
+        case Divider::Sheet:  // a pinned chip's page (P8o): the Board's hovers do not change it
+            if (const auto chip = binder_.sheet(); chip && scene) {
+                ImGui::PushID("sheet");
+                board.route(chip_.draw(*scene, *chip, manuals, design));
+                ImGui::PopID();
+            }
             break;
         case Divider::Repairs:
             Title("Repairs");
@@ -335,15 +399,22 @@ void ManualWindows::giveUp(const std::string& fault) {
     ImGui::PopTextWrapPos();
 }
 
-void ManualWindows::tabs(bool board, bool giveUp) {
+std::size_t ManualWindows::tabCount(bool board, bool giveUp) const {
+    return 4 + (binder_.contents() ? 1 : 0) + (giveUp ? 1 : 0) + binder_.sheets().size() +
+           (slotShown(board) ? 1 : 0);
+}
+
+void ManualWindows::tabs(BoardView& board, bool giveUp) {
+    const BoardScene* scene = board.scene();
     ImDrawList& list = *ImGui::GetWindowDrawList();
     const ImVec2 at = ImGui::GetWindowPos();
     const float w = ImGui::GetWindowWidth();
+    const ImVec2 windowMax{at.x + w, at.y + ImGui::GetWindowHeight()};
     const float pageRight = at.x + w - kTabStrip;
     const float right = at.x + w - kCoverEdge - 2;
-    // The tabs that show, top to bottom: no gap for a hidden one, closer in a short binder.
-    std::array<std::size_t, kTabs.size()> shown{};
-    std::size_t count = 0;
+    // The slots that show, top to bottom: no gap for a hidden tab, closer in a short binder; the
+    // pinned sheets and the dashed slot after Datasheets (P8o).
+    std::vector<Slot> slots;
     for (std::size_t i = 0; i < kTabs.size(); ++i) {
         if (kTabs[i].divider == Divider::Contents && !binder_.contents()) {
             continue;  // no memory chip's window clicked yet
@@ -351,42 +422,186 @@ void ManualWindows::tabs(bool board, bool giveUp) {
         if (kTabs[i].divider == Divider::GiveUp && !giveUp) {
             continue;  // not a Random fault's bench
         }
-        shown[count++] = i;
+        slots.push_back({Slot::Kind::Tab, i, {}});
+        if (kTabs[i].divider == Divider::Datasheets) {
+            for (std::size_t s = 0; s < binder_.sheets().size(); ++s) {
+                slots.push_back({Slot::Kind::Sheet, s, {}});
+            }
+            if (slotShown(scene != nullptr)) {
+                slots.push_back({Slot::Kind::Drop, 0, {}});
+            }
+        }
     }
     const std::vector<float> tops =
-        TabTops(count, kTabTop, ImGui::GetWindowHeight() - kCoverEdge - kSizeKeyHeight - 6,
+        TabTops(slots.size(), kTabTop, ImGui::GetWindowHeight() - kCoverEdge - kSizeKeyHeight - 6,
                 kTabHeight, kTabStep);
+    // Each slot's visible part: from its top to the next one's, the next drawn over it.
+    for (std::size_t k = 0; k < slots.size(); ++k) {
+        const float top = at.y + tops[k];
+        const float bottom = k + 1 < slots.size() ? std::min(at.y + tops[k + 1], top + kTabHeight)
+                                                  : top + kTabHeight;
+        slots[k].box = {pageRight, top, right, bottom};
+    }
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const auto slotAt = [&](Slot::Kind kind) -> const Slot* {
+        const auto found = std::ranges::find(slots, kind, &Slot::kind);
+        return found != slots.end() ? &*found : nullptr;
+    };
+    const Slot* drop = slotAt(Slot::Kind::Drop);
+    const bool overDrop =
+        dragging_ && dragging_->moving && drop && drop->box.contains(mouse.x, mouse.y);
+
+    // A tab's press, drag and release (P8i's plates): true once it moved, its click then ignored.
+    // `chip`: the chip it carries; `sheet`: a pinned tab's index.
+    std::optional<std::pair<Dragging, ImVec2>> dropped;  // applied after the loop
+    const auto drag = [&](std::optional<std::size_t> sheet, std::size_t chip) {
+        if (ImGui::IsItemActivated()) {
+            dragging_ = Dragging{sheet, chip, mouse, false};
+        }
+        if (!dragging_ || dragging_->sheet != sheet) {
+            return false;
+        }
+        if (PressCancelled() || Touch().cancelled) {  // a second finger: no drag
+            dragging_.reset();
+            return true;
+        }
+        const float slop = FingerPointer() ? kTapSlop : 3.0f;
+        if (ImGui::IsItemActive() && !dragging_->moving &&
+            std::hypot(mouse.x - dragging_->pressAt.x, mouse.y - dragging_->pressAt.y) > slop) {
+            dragging_->moving = true;
+        }
+        const bool moving = dragging_->moving;
+        if (ImGui::IsItemDeactivated()) {
+            if (moving) {
+                dropped = std::pair{*dragging_, mouse};
+            }
+            dragging_.reset();
+        }
+        return moving;
+    };
+
+    std::optional<std::size_t> closed;  // a pinned tab's ×, applied after the loop
+    const std::optional<std::size_t> datasheetsChip =
+        binder_.divider() == Divider::Datasheets && scene ? board.pointedComponent() : std::nullopt;
     PushFixedPageFont(PageFace::Text, kTabLabelScale);
-    for (std::size_t place = 0; place < count; ++place) {
-        const std::size_t i = shown[place];
+    for (const Slot& slot : slots) {
+        const Box& box = slot.box;
+        const ImVec2 min{pageRight + kTabSetBack, box.y0};
+        const ImVec2 max{right, box.y0 + kTabHeight};
+        if (slot.kind == Slot::Kind::Drop) {
+            DashedRect(list, min, max, overDrop ? kFocusGold : kCoverEdgeLight);
+            continue;
+        }
+        if (slot.kind == Slot::Kind::Sheet) {
+            const std::size_t chip = binder_.sheets()[slot.index];
+            const bool open = binder_.sheet() == chip;
+            const float closeWidth = open ? kControl : 0;
+            ImGui::PushID("sheet");
+            ImGui::PushID(static_cast<int>(chip));
+            ImGui::SetCursorScreenPos({pageRight, box.y0});
+            const bool clicked =
+                ImGui::InvisibleButton("##tab", {right - pageRight - closeWidth, box.height()});
+            const bool hovered = ImGui::IsItemHovered();
+            const bool moved = drag(slot.index, chip);
+            if (clicked && !moved) {
+                binder_.openSheet(slot.index);
+            }
+            bool closeHovered = false;
+            if (open) {
+                ImGui::SetCursorScreenPos({right - closeWidth, box.y0});
+                if (ImGui::InvisibleButton("##close", {closeWidth, box.height()})) {
+                    closed = slot.index;
+                }
+                closeHovered = ImGui::IsItemHovered();
+                ImGui::SetItemTooltip("Close this page");
+            }
+            ImGui::PopID();
+            ImGui::PopID();
+            const ImVec2 tabMin{open ? pageRight - 2 : min.x, box.y0};
+            const float brightness = open ? 1.0f : hovered ? 0.96f : 0.88f;
+            list.AddRectFilled(tabMin, max, Scaled(kSheetTab, brightness), 6.0f,
+                               ImDrawFlags_RoundCornersRight);
+            list.AddRect(tabMin, max, kTabRule, 6.0f, ImDrawFlags_RoundCornersRight);
+            DrawSheetLabel(list, *scene, chip, min.x, right - closeWidth, box.y0);
+            if (open) {  // the ×: a cross 10 px wide, darker when hovered
+                const ImVec2 c{right - closeWidth / 2 - 2, box.y0 + kTabHeight / 2};
+                const ImU32 ink = Scaled(kInk, 1, closeHovered ? 1.0f : 0.55f);
+                constexpr float kArm = 5;
+                list.AddLine({c.x - kArm, c.y - kArm}, {c.x + kArm, c.y + kArm}, ink, 2.0f);
+                list.AddLine({c.x - kArm, c.y + kArm}, {c.x + kArm, c.y - kArm}, ink, 2.0f);
+            }
+            continue;
+        }
+        const std::size_t i = slot.index;
         const Tab& tab = kTabs[i];
         const bool open = binder_.divider() == tab.divider;
-        const bool enabled = tab.divider != Divider::Repairs || board;
-        const float top = at.y + tops[place];
-        const ImVec2 min{open ? pageRight - 2 : pageRight + kTabSetBack, top};
-        const ImVec2 max{right, top + kTabHeight};
-        ImGui::SetCursorScreenPos({pageRight, top});
+        const bool enabled = tab.divider != Divider::Repairs || scene;
+        ImGui::SetCursorScreenPos({pageRight, box.y0});
         ImGui::PushID(static_cast<int>(i));
-        const bool clicked = ImGui::InvisibleButton("##tab", {right - pageRight, kTabHeight});
+        const bool clicked = ImGui::InvisibleButton("##tab", {right - pageRight, box.height()});
         ImGui::PopID();
         const bool pointed = ImGui::IsItemHovered();
         const bool hovered = enabled && pointed;
-        if (clicked && enabled) {
+        // The Datasheets tab on a chip's page carries that chip (P8o).
+        bool moved = false;
+        if (tab.divider == Divider::Datasheets && (datasheetsChip || dragging_)) {
+            moved = drag(std::nullopt, dragging_ ? dragging_->chip : *datasheetsChip);
+        }
+        if (clicked && enabled && !moved) {
             binder_.turn(tab.divider);
         }
         const float brightness = open ? 1.0f : hovered ? 0.96f : 0.88f;
-        list.AddRectFilled(min, max, Scaled(tab.colour, brightness, enabled ? 1.0f : 0.4f), 6.0f,
+        const ImVec2 tabMin{open ? pageRight - 2 : min.x, box.y0};
+        list.AddRectFilled(tabMin, max, Scaled(tab.colour, brightness, enabled ? 1.0f : 0.4f), 6.0f,
                            ImDrawFlags_RoundCornersRight);
-        list.AddRect(min, max, kTabRule, 6.0f, ImDrawFlags_RoundCornersRight);
+        list.AddRect(tabMin, max, kTabRule, 6.0f, ImDrawFlags_RoundCornersRight);
         const ImVec2 text = ImGui::CalcTextSize(tab.label);
-        const float left = pageRight + kTabSetBack;
-        list.AddText({left + (right - left - text.x) / 2, top + (kTabHeight - text.y) / 2},
+        list.AddText({min.x + (right - min.x - text.x) / 2, box.y0 + (kTabHeight - text.y) / 2},
                      Scaled(kInk, 1, enabled ? 1.0f : 0.4f), tab.label);
         if (pointed && !enabled) {
             ImGui::SetTooltip("No Board: no repairs");
         }
     }
+    // The tab dragged, at the pointer, over the bench (the main viewport's foreground).
+    if (dragging_ && dragging_->moving && scene) {
+        ImDrawList& ghost = *ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
+        const ImVec2 half{(right - pageRight - kTabSetBack) / 2, kTabHeight / 2};
+        const ImVec2 gMin{mouse.x - half.x, mouse.y - half.y};
+        const ImVec2 gMax{mouse.x + half.x, mouse.y + half.y};
+        ghost.AddRectFilled(gMin, gMax, Scaled(kSheetTab, 1, 0.9f), 6.0f,
+                            ImDrawFlags_RoundCornersRight);
+        ghost.AddRect(gMin, gMax, kTabRule, 6.0f, ImDrawFlags_RoundCornersRight);
+        DrawSheetLabel(ghost, *scene, dragging_->chip, gMin.x, gMax.x, gMin.y);
+    }
     ImGui::PopFont();
+
+    if (dropped && scene) {
+        const auto& [from, p] = *dropped;
+        const bool off = p.x < at.x || p.y < at.y || p.x >= windowMax.x || p.y >= windowMax.y;
+        if (off) {
+            // Torn out: P8o phase 3.
+        } else if (!from.sheet) {
+            if (drop && drop->box.contains(p.x, p.y)) {
+                binder_.pin(from.chip);
+            }
+        } else {
+            // Onto another pinned tab or the dashed slot: its place in the column.
+            std::vector<Box> column;
+            for (const Slot& slot : slots) {
+                if (slot.kind != Slot::Kind::Tab) {
+                    column.push_back(slot.box);
+                }
+            }
+            if (!column.empty() && p.x >= pageRight && p.x < right && p.y >= column.front().y0 &&
+                p.y < column.back().y1) {
+                const std::size_t to = std::min(BandAt(column, p.y), binder_.sheets().size() - 1);
+                binder_.moveSheet(*from.sheet, to);
+            }
+        }
+    }
+    if (closed) {
+        binder_.unpin(*closed);
+    }
 }
 
 // The aA key: a small "a" and a large "A" over a pip for each reading size, the current one lit;
@@ -420,7 +635,7 @@ void ManualWindows::readingSizeKey() {
         ImGui::SetTooltip("Text size");
     }
     ImDrawList& list = *ImGui::GetWindowDrawList();
-    list.AddRectFilled(min, max, Scaled(kSizeKey, hovered ? 1.15f : 1.0f), 5.0f);
+    list.AddRectFilled(min, max, Scaled(kSizeKeyFill, hovered ? 1.15f : 1.0f), 5.0f);
     list.AddRect(min, max, kCoverEdgeLight, 5.0f, 0, 1.0f);
     // "a" and "A" on one baseline.
     constexpr float kSmall = 12, kLarge = 19;
@@ -448,6 +663,9 @@ BinderPlace ManualWindows::shownPage(const BoardView& board) const {
     const Divider divider = binder_.divider();
     if (divider == Divider::Datasheets) {
         return {divider, board.scene() ? board.pointedComponent() : std::nullopt};
+    }
+    if (divider == Divider::Sheet) {
+        return {divider, binder_.sheet()};
     }
     return {divider, divider == Divider::Contents ? binder_.contents() : std::nullopt};
 }

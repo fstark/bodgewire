@@ -403,6 +403,25 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
                                    options.bench.contents->second);
         focus.bringOut(BenchObject::Manual);
     }
+    // --sheets (P8o): pinned in order, or torn out; a pinned one brings the binder out, at its
+    // tab unless --manual says another (a Board's chips: checked in main()).
+    if (!options.bench.sheets.empty()) {
+        const BoardScene& scene = *boardView.scene();
+        bool pinned = false;
+        for (const auto& [reference, out] : options.bench.sheets) {
+            const std::size_t chip = *scene.componentIndex(reference);
+            if (!out) {
+                manualWindows.pin(chip);
+                pinned = true;
+            }
+        }
+        if (pinned) {
+            if (!options.bench.manual) {
+                manualWindows.show(Divider::Sheet);
+            }
+            focus.bringOut(BenchObject::Manual);
+        }
+    }
     BriefNote briefNote;
     if (options.bench.brief) {
         briefNote.offset = ImVec2{options.bench.brief->first, options.bench.brief->second};

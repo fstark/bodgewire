@@ -54,12 +54,13 @@ constexpr std::array<std::pair<std::string_view, MarkShape>, 3> kShapes{{
     {"check", MarkShape::Check},
 }};
 
-constexpr std::array<std::pair<std::string_view, Divider>, 5> kDividers{{
+constexpr std::array<std::pair<std::string_view, Divider>, 6> kDividers{{
     {"user", Divider::User},
     {"service", Divider::Service},
     {"datasheet", Divider::Datasheets},
     {"repairs", Divider::Repairs},
     {"giveup", Divider::GiveUp},  // a Random fault's bench only (P8d)
+    {"sheet", Divider::Sheet},    // the first pinned sheet (P8o): --sheets pins one
 }};
 
 constexpr std::array<std::pair<std::string_view, RunSwitch>, 4> kRuns{{
@@ -334,7 +335,7 @@ const std::array kFlags{
              o.roms = v;
              return {};
          }},
-    Flag{"--manual", "user|service|datasheet|repairs|giveup", false,
+    Flag{"--manual", "user|service|datasheet|repairs|giveup|sheet", false,
          [](Options& o, std::string_view v) {
              return Set(o.bench.manual, Named<Divider>(kDividers, v));
          }},
@@ -432,6 +433,24 @@ const std::array kFlags{
              }
              o.bench.brief = std::pair{x, y};
              return {};
+         }},
+    Flag{"--sheets", "REF[:out],...", false,
+         [](Options& o, std::string_view v) -> Result {
+             for (const std::string& item : Items(v)) {
+                 const std::size_t colon = item.find(':');
+                 if (colon != std::string::npos && item.substr(colon + 1) != "out") {
+                     return Bad();
+                 }
+                 // A torn-out page (:out) comes in P8o phase 3.
+                 if (colon != std::string::npos) {
+                     return Bad();
+                 }
+                 o.bench.sheets.emplace_back(item.substr(0, colon), colon != std::string::npos);
+             }
+             return std::ranges::count(o.bench.sheets, false, &SheetOption::second) <=
+                            static_cast<std::ptrdiff_t>(kPinnedSheets)
+                        ? Result{}
+                        : Bad();
          }},
     Flag{"--contents", "REF[:hex|code|glyphs]", false,
          [](Options& o, std::string_view v) -> Result {
@@ -600,7 +619,9 @@ std::expected<Options, std::string> ParseOptions(std::span<const std::string_vie
     if ((options.make && !randomSelected) ||
         (options.seed && !randomBench && !options.make &&
          std::ranges::none_of(options.visit, script)) ||
-        ((bench.showFault || bench.manual == Divider::GiveUp) && !randomBench)) {
+        ((bench.showFault || bench.manual == Divider::GiveUp) && !randomBench) ||
+        (bench.manual == Divider::Sheet &&
+         std::ranges::none_of(bench.sheets, [](const SheetOption& s) { return !s.second; }))) {
         return std::unexpected(std::string());
     }
     return options;

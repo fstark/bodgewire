@@ -1,10 +1,13 @@
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
+
+#include <imgui.h>
 
 #include "manual/manual.hpp"
 #include "ui/board_view.hpp"
@@ -44,9 +47,15 @@ public:
     void setContentsDefaults(ContentsDefaults defaults) {
         contents_.setDefaults(std::move(defaults));
     }
+    // --sheets (P8o): `chip`'s page pinned on a tab, before the binder comes out.
+    void pin(std::size_t chip) { binder_.pin(chip); }
 
 private:
-    void tabs(bool board, bool giveUp);
+    // The tabs (P8o: the pinned sheets' and the dashed slot among them), dragged and dropped.
+    void tabs(BoardView& board, bool giveUp);
+    // How many tabs show: the binder's least height keeps them kMinTabStep apart (P8o).
+    std::size_t tabCount(bool board, bool giveUp) const;
+    bool slotShown(bool board) const { return board && !binder_.full(); }
     void readingSizeKey();
     void giveUp(const std::string& fault);
     void datasheets(const Manuals& manuals, BoardView& board, const LoadedCircuit& design);
@@ -69,6 +78,15 @@ private:
     std::optional<float> scrollOnce_;     // Back: the page's scroll at the next frame (P8j)
     float stretch_ = 1;
     std::function<void(int)> saveReadingSize_;
+    // A tab pressed (P8o): the Datasheets tab on a chip's page, or a pinned one; `moving` once
+    // past the slop, then its release is a drop, not a click.
+    struct Dragging {
+        std::optional<std::size_t> sheet;  // the pinned tab's index; nullopt: Datasheets
+        std::size_t chip = 0;
+        ImVec2 pressAt;
+        bool moving = false;
+    };
+    std::optional<Dragging> dragging_;
     bool faultShown_ = false;   // the Give up page's button pressed: for the bench
     bool faultCopied_ = false;  // its line clicked
 };

@@ -27,6 +27,14 @@ std::expected<void, std::string> ApplyBenchOptions(Session& session, const Bench
             return std::unexpected(std::format("no memory chip '{}'", reference));
         }
     }
+    for (const auto& [reference, out] : options.sheets) {  // a chip's page (P8o): on a Board
+        const Machine* machine = session.machine();
+        if (!machine || std::ranges::none_of(machine->board().components, [&](const auto& part) {
+                return part.reference == reference;
+            })) {
+            return std::unexpected(std::format("no chip '{}'", reference));
+        }
+    }
     AnalyzerSettings analyzer;
     if (options.sample) {
         analyzer.period = *options.sample;
