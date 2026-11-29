@@ -87,6 +87,7 @@ TEST_CASE("bench options: the usage lists every flag", "[view]") {
     CHECK(usage.contains("[--show-fault]"));
     CHECK(usage.contains("[--probe REF.PIN]"));
     CHECK(usage.contains("[--debug]"));
+    CHECK(usage.contains("[--settings FILE]"));
     CHECK(usage.ends_with("[--screenshot OUT.png] [--after 1s]"));
 }
 
@@ -156,6 +157,15 @@ TEST_CASE("bench options: --progress", "[view]") {
           std::filesystem::path("/tmp/p.txt"));
     CHECK_FALSE(Parse({})->progress.has_value());
     CHECK(Parse({"--progress"}).error().empty());
+}
+
+TEST_CASE("bench options: --settings", "[view]") {
+    // The player's settings in a file of the agent's (P8p), with or without a bench.
+    CHECK(Parse({"--settings", "/tmp/s.txt"})->settings == std::filesystem::path("/tmp/s.txt"));
+    CHECK(Parse({"m.bwp", "--settings", "/tmp/s.txt"})->settings ==
+          std::filesystem::path("/tmp/s.txt"));
+    CHECK_FALSE(Parse({})->settings.has_value());
+    CHECK(Parse({"--settings"}).error().empty());
 }
 
 TEST_CASE("bench options: --text-size", "[view]") {

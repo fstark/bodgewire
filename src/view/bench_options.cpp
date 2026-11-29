@@ -13,6 +13,7 @@
 #include "netlist/units.hpp"
 #include "text/text.hpp"
 #include "view/reading_size.hpp"
+#include "view/settings.hpp"
 
 namespace bw {
 
@@ -26,15 +27,6 @@ std::optional<T> Named(Names<T> names, std::string_view name) {
     const auto it = std::ranges::find(names, name, &std::pair<std::string_view, T>::first);
     return it != names.end() ? std::optional(it->second) : std::nullopt;
 }
-
-constexpr std::array<std::pair<std::string_view, BenchObject>, 7> kObjects{{
-    {"manual", BenchObject::Manual},
-    {"tv", BenchObject::Tv},
-    {"keyboard", BenchObject::Keyboard},
-    {"knob", BenchObject::Knob},
-    {"analyzer", BenchObject::Analyzer},
-    {"scope", BenchObject::Scope},
-}};
 
 constexpr std::array<std::pair<std::string_view, Owner>, 9> kOwners{{
     {"probe", Owner::Probe},
@@ -223,6 +215,11 @@ const std::array kFlags{
              o.progress = v;
              return {};
          }},
+    Flag{"--settings", "FILE", true,
+         [](Options& o, std::string_view v) -> Result {
+             o.settings = v;
+             return {};
+         }},
     Flag{"--text-size", "16|20|24", true,
          [](Options& o, std::string_view v) -> Result {
              int size = 0;
@@ -362,12 +359,12 @@ const std::array kFlags{
     Flag{"--pop", "manual|tv|keyboard|knob|analyzer|scope,...", false,
          [](Options& o, std::string_view v) {
              return Each(o.bench.pop, v,
-                         [](std::string_view name) { return Named<BenchObject>(kObjects, name); });
+                         [](std::string_view name) { return ObjectNamed(name); });
          }},
     Flag{"--away", "tv|keyboard|knob,...", false,
          [](Options& o, std::string_view v) {
              return Each(o.bench.away, v, [](std::string_view name) {
-                 const auto object = Named<BenchObject>(kObjects, name);
+                 const auto object = ObjectNamed(name);
                  const bool slot = object == BenchObject::Tv || object == BenchObject::Keyboard ||
                                    object == BenchObject::Knob;
                  return slot ? object : std::nullopt;

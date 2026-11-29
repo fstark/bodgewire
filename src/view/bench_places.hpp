@@ -62,6 +62,7 @@ Extent FillBench(Extent bench, std::optional<float> aspect = std::nullopt);
 // A rectangle in desktop logical px (ImGui's coordinates with viewports on), top left (P6j).
 struct Area {
     float x = 0, y = 0, width = 0, height = 0;
+    bool operator==(const Area&) const = default;
 };
 // Where an object popped out of the main window goes (P6j): right of `main` with kBenchMargin
 // between, else left of it, on the first display (each its work area) that holds the whole

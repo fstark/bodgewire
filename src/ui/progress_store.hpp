@@ -6,6 +6,7 @@
 
 #include "machine/progress.hpp"
 #include "view/bench_options.hpp"
+#include "view/settings.hpp"
 
 namespace bw {
 
@@ -34,20 +35,23 @@ private:
     std::filesystem::path file_;
 };
 
-// Where the player's settings live (2026-11-27: the pages' reading size, the binder's aA key):
+// Where the player's Settings live (2026-11-27: the pages' reading size, the binder's aA key;
+// P8p: where the bench's objects open and their desktop places): --settings FILE, else
 // settings.txt beside the Progress's file; on the web localStorage["bodgewire.settings"]; nowhere
-// for a --screenshot (--text-size gives its size). An error on stderr, and the size is kept for
-// the run only.
+// for a --screenshot without --settings. An error on stderr, and the settings are kept for the
+// run only. The command line's --text-size and --desktop are the run's, never in settings().
 class SettingsStore {
 public:
-    static SettingsStore For(const Options& options);  // after SDL_Init
-    int loadReadingSize() const;                       // 16 when none is saved
-    void saveReadingSize(int size) const;
+    static SettingsStore For(const Options& options);  // after SDL_Init; read at once
+    Settings& settings() { return settings_; }         // as saved, changed in place by the run
+    const Settings& settings() const { return settings_; }
+    void save() const;  // settings() written
 
 private:
     enum class Where : std::uint8_t { None, File, Browser };
     Where where_ = Where::None;
     std::filesystem::path file_;
+    Settings settings_;
 };
 
 }  // namespace bw

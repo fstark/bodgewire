@@ -98,6 +98,9 @@ struct Options {
     // --text-size 16|20|24: the pages' reading size for this run (the binder's aA key's), not the
     // one saved beside the Progress; a --screenshot run without it reads and writes none (16).
     std::optional<int> textSize;
+    // --settings FILE: the player's settings kept there (P8p: reading size, windows, places), not
+    // beside the Progress; read and written as --progress's file, even by a --screenshot.
+    std::optional<std::filesystem::path> settings;
     // --forget, the launcher only: its question "Forget every repaired Puzzle?" open at start.
     bool forget = false;
     // --touch: the mouse stands in for one finger (P8f), on the Launcher and every bench.

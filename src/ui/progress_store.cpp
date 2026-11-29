@@ -11,7 +11,6 @@
 #include <SDL3/SDL.h>
 
 #include "text/text.hpp"
-#include "view/reading_size.hpp"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/em_js.h>
@@ -164,7 +163,10 @@ SettingsStore SettingsStore::For(const Options& options) {
     (void)options;
     store.where_ = Where::Browser;
 #else
-    if (!options.screenshot) {
+    if (options.settings) {
+        store.where_ = Where::File;
+        store.file_ = *options.settings;
+    } else if (!options.screenshot) {
         char* dir = SDL_GetPrefPath("bodgewire", "bw_ui");
         if (dir == nullptr) {
             std::println(stderr, "bw_ui: no place for the settings: {}", SDL_GetError());
@@ -175,16 +177,12 @@ SettingsStore SettingsStore::For(const Options& options) {
         }
     }
 #endif
-    return store;
-}
-
-int SettingsStore::loadReadingSize() const {
     std::optional<std::string> text;
-    switch (where_) {
+    switch (store.where_) {
     case Where::None:
         break;
     case Where::File:
-        text = ReadTextFile(file_);  // missing: none saved yet
+        text = ReadTextFile(store.file_);  // missing: none saved yet
         break;
     case Where::Browser:
 #ifdef __EMSCRIPTEN__
@@ -192,11 +190,12 @@ int SettingsStore::loadReadingSize() const {
 #endif
         break;
     }
-    return ParseReadingSize(text.value_or(""));
+    store.settings_ = ParseSettings(text.value_or(""));
+    return store;
 }
 
-void SettingsStore::saveReadingSize(int size) const {
-    const std::string text = SettingsText(size);
+void SettingsStore::save() const {
+    const std::string text = SettingsText(settings_);
     switch (where_) {
     case Where::None:
         return;

@@ -18,6 +18,7 @@ add_library(bw_view STATIC
   output_frame.cpp
   pace.cpp
   reading_size.cpp
+  settings.cpp
   keyboard_layout.cpp
   matrix_keyboard_layout.cpp
   number_pad.cpp
