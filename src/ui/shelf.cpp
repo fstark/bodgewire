@@ -205,31 +205,22 @@ void Shelf::machineClick(Focus& focus, bool second) {
     std::vector<SlotObject> objects;
     for (const Member& m : members) {
         const bool out = focus.out(m.object);
-        objects.push_back({out, out && InFrontOf(m.window, group), PoppedOut(m.object)});
+        objects.push_back({out, out && InFrontOf(m.window, group)});
     }
-    if (second && !members.empty() &&
-        (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) {
-        // No desktop windows (P8f): one object fills the bench, the slot's first (the TV when
-        // there is one); again, it goes back.
+    if (second && WindowsModeNow() == WindowsMode::Desktop) {
+        return;  // on the desktop a double-click is one click (P8p)
+    }
+    if (second && !members.empty()) {
+        // In the app (P8f, P8p): one object fills the bench, the slot's first (the TV when there
+        // is one); again, it goes back.
         const auto filled =
             std::ranges::find_if(members, [](const Member& m) { return Filled(m.object); });
         const Member& one = filled != members.end() ? *filled : members.front();
         for (const Member& m : members) {
             focus.bringOut(m.object);
         }
-        TogglePop(one.object, one.window);
+        ToggleFill(one.object, one.window);
         BringToFront(one.window);
-        return;
-    }
-    if (second) {  // the double-click's second: all out, then all popped out or all back in
-        const bool out = PopAll(objects);
-        for (std::size_t i = 0; i < members.size(); ++i) {
-            focus.bringOut(members[i].object);
-            if (objects[i].popped != out) {
-                TogglePop(members[i].object, members[i].window);
-            }
-            BringToFront(members[i].window);
-        }
         return;
     }
     const SlotClick click = ClickSlot(objects);
@@ -255,8 +246,8 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
         found_ = true;
     }
     const bool hasDevice = devices_.tv || devices_.keyboard || devices_.knob;
-    // Desktop windows for the objects (P6j), or none (the web build): what a double-click does.
-    const bool windows = (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0;
+    // In the app a double-click fills the bench; on the desktop it is one click (P8p).
+    const bool fills = WindowsModeNow() == WindowsMode::App;
     const Pace pace =
         pace_.update(running, speedRatio, std::chrono::steady_clock::now(),
                      run == RunSwitch::Slow ? 1.0 / static_cast<double>(kSlowMotion) : 1.0);
@@ -408,15 +399,10 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
         if (hovered) {
             std::string tip(entry.name);
             if (entry.item == Item::Machine) {
-                tip =
-                    hasDevice
-                        ? SlotName(devices_.tv, devices_.keyboard, devices_.knob) +
-                              "\nclick: out, to the front, or away\ndouble-click: " +
-                              (!windows ? "the bench filled, or back"
-                               : MachineSlotCells(devices_.tv, devices_.keyboard, devices_.knob) > 1
-                                   ? "their own windows, or back"
-                                   : "its own window, or back")
-                        : std::string("TV, keyboard, knobs");
+                tip = hasDevice ? SlotName(devices_.tv, devices_.keyboard, devices_.knob) +
+                                      "\nclick: out, to the front, or away" +
+                                      (fills ? "\ndouble-click: the bench filled, or back" : "")
+                                : std::string("TV, keyboard, knobs");
             }
             if (entry.item == Item::RunSwitch && pace.behind) {
                 tip += "\nRed: this computer cannot keep up with real time";
@@ -441,9 +427,9 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
             if (owner && NeedsPowerOff(*owner) && !inert) {
                 tip += "\nWith the power on: power-cycles the Machine";
             }
-            if (((owner && IsInstrument(*owner)) || entry.item == Item::Manual) && !inert) {
-                tip += windows ? "\ndouble-click: its own window, or back"
-                               : "\ndouble-click: the bench filled, or back";
+            if (((owner && IsInstrument(*owner)) || entry.item == Item::Manual) && !inert &&
+                fills) {
+                tip += "\ndouble-click: the bench filled, or back";
             }
             if (inert && !why.empty()) {
                 tip += "\n" + why;
@@ -452,7 +438,7 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
         }
         ImGui::PopID();
 
-        // The second click of a double-click: the object popped out, or back in (P6o).
+        // The second click of a double-click: the object fills the bench, or back (P6o, P8p).
         const bool second =
             clicked && ImGui::GetIO().MouseClickedLastCount[ImGuiMouseButton_Left] >= 2;
         if (clicked) {
@@ -489,9 +475,11 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
                 break;
             }
             case Item::Manual:
-                if (second) {
+                if (second && fills) {
                     focus.bringOut(BenchObject::Manual);
-                    TogglePop(BenchObject::Manual, kManualWindowName);
+                    ToggleFill(BenchObject::Manual, kManualWindowName);
+                } else if (second) {
+                    // on the desktop a double-click is one click (P8p)
                 } else {
                     ToggleWindow(focus.outFlag(BenchObject::Manual), kManualWindowName);
                 }
@@ -504,10 +492,12 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
                              kBriefWindowName);  // glued to the Board: no pop-out
                 break;
             default:
-                if (IsInstrument(*owner) && second) {
+                if (IsInstrument(*owner) && second && fills) {
                     focus.bringOutFocused(*owner);  // out with the focus
                     BringToFront(WindowOf(*owner));
-                    TogglePop(ObjectOf(*owner), WindowOf(*owner));
+                    ToggleFill(ObjectOf(*owner), WindowOf(*owner));
+                } else if (IsInstrument(*owner) && second) {
+                    // on the desktop a double-click is one click (P8p)
                 } else if (IsInstrument(*owner)) {
                     focus.shelfClick(*owner, InFront(WindowOf(*owner)));
                     if (focus.out(*owner)) {

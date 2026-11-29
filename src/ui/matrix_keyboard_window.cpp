@@ -287,7 +287,7 @@ void MatrixKeyboardWindow::draw(bool& open, Session& session, MatrixCapture& cap
     if (CaseClose(capture.kind == KeyMatrixKind::Bw80 ? 3 : 6)) {
         open = false;
     }
-    PopOnDoubleClick(BenchObject::Keyboard);
+    FillOnDoubleClick(BenchObject::Keyboard);
     CornerGrip();  // no pinch: two fingers here type
     ImGui::End();
 }

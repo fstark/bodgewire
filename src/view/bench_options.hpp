@@ -59,7 +59,6 @@ struct BenchOptions {
     std::optional<Owner> focus;  // --focus: the owner at start (P6c)
     bool debug = false;          // --debug: the Debug window out (P6d)
     std::vector<std::pair<MarkShape, Point>> mark;  // --mark: pencil marks at start (P6h)
-    std::vector<BenchObject> pop;   // --pop: out in their own desktop windows at start (P6j)
     std::vector<BenchObject> away;  // --away: the Machine slot's objects put away at start (P6o)
     RunSwitch run = RunSwitch::RealTime;  // --run: the run switch at start (P6o)
     bool back = false;                    // --side back: the Board flipped at start (P6o)
@@ -113,6 +112,9 @@ struct Options {
     // --one-window: no desktop windows, as the web build: a double-click on an object fills the
     // bench with it.
     bool oneWindow = false;
+    // --desktop: the bench's objects in desktop windows of their own for the run (P8p), whatever
+    // the settings say; never saved.
+    bool desktop = false;
     BenchOptions bench;  // the file's bench; a visited one starts plain
 };
 

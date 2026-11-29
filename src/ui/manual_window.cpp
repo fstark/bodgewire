@@ -338,7 +338,7 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
         }
     }
 #endif
-    PopOnDoubleClick(BenchObject::Manual);
+    FillOnDoubleClick(BenchObject::Manual);
     CornerGrip();
     PinchResize(pageScroll_.scrolled() || contents_.scrolled());  // two fingers scrolled the page
     ImGui::End();

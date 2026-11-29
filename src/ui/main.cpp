@@ -233,6 +233,7 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
                      SettingsStore& settings,  // the reading size, windows, places (P8p)
                      std::span<const FingerScript> fingers) {  // scripted, this screen's (P8f)
     ResetBench();
+    SetSettings(&settings.settings());
     TouchStart(window, options.touch, fingers);
     TvView view(gpu.tvTexture());
     Shelf shelf;
@@ -351,19 +352,13 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
     } else if (options.bench.focus) {
         focus.take(*options.bench.focus);
     }
-    for (const BenchObject object : options.bench.pop) {  // the Machine has each: checked in main()
-        focus.bringOut(object);
-        PopOutAtStart(object);
-    }
     for (const BenchObject object : options.bench.away) {
         focus.outFlag(object) = false;
     }
     // The Board fitted beside the TV and the knob box when they come out on the bench at start
     // (their default places: the TV top right, the knob box top left), not under them.
     {
-        const auto onBench = [&](BenchObject object) {
-            return std::ranges::find(options.bench.pop, object) == options.bench.pop.end();
-        };
+        const auto onBench = [](BenchObject object) { return !PoppedOut(object); };
         const float covered = 2 * kBenchMargin;
         const float left =
             focus.out(BenchObject::Knob) && onBench(BenchObject::Knob)
@@ -861,7 +856,10 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
         matrixCapture.sync(focused != nullptr ? focused : window);
         boardKeys.sync();
 
-        TurnNotice();  // a tablet held upright (P8f)
+        TurnNotice();        // a tablet held upright (P8f)
+        if (KeepPlaces()) {  // a desktop window moved by the player (P8p)
+            settings.save();
+        }
         ImGui::Render();
         clock.built();
         gpu.present(&view);
@@ -1168,6 +1166,15 @@ int main(int argc, char** argv) {
     // The pages' reading size (the binder's aA key), kept beside it.
     SettingsStore settings = SettingsStore::For(options);
     SetReadingSize(options.textSize.value_or(settings.settings().readingSize));
+    // Where the bench's objects open (P8p): --desktop for the run, else as saved; never desktop
+    // windows on the web or with --one-window.
+#ifdef __EMSCRIPTEN__
+    SetWindowsMode(WindowsMode::App);
+#else
+    SetWindowsMode(options.oneWindow ? WindowsMode::App
+                   : options.desktop ? WindowsMode::Desktop
+                                     : settings.settings().windows);
+#endif
 
     int exitCode = 0;
     std::optional<Options> benchOptions;  // the bench's flags: the command line's for its file

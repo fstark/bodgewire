@@ -107,7 +107,7 @@ TEST_CASE("focus: one out-or-away for every bench object", "[view]") {
 
 TEST_CASE("focus: an instrument is not put away behind the focus's back", "[view]") {
     Focus focus;
-    focus.bringOut(BenchObject::Scope);  // --pop: out, the owner unchanged
+    focus.bringOut(BenchObject::Scope);  // out, the owner unchanged
     CHECK(focus.out(Owner::Scope));
     CHECK(focus.owner() == Owner::Probe);
     focus.bringOutFocused(Owner::Scope);

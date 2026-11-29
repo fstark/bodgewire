@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include <imgui_internal.h>
@@ -20,36 +22,54 @@ constexpr ImU32 kCloseFaint = IM_COL32(215, 215, 215, 150);
 constexpr ImU32 kCloseBright = IM_COL32(240, 240, 240, 230);
 constexpr ImU32 kCloseDisc = IM_COL32(0, 0, 0, 120);
 
-float aspect_ = 1;                              // read by the size callback during the next Begin
-std::array<bool, kBenchObjects> popped_{};      // in its own desktop window (P6j)
-std::array<bool, kBenchObjects> popAtStart_{};  // --pop: beside from its first place
-std::array<std::optional<ImVec2>, kBenchObjects> at_{};    // PopOut: its next position, once
-std::array<std::optional<ImVec2>, kBenchObjects> size_{};  // popped in: its next size, once
-std::array<Place, kBenchObjects> benchAt_{};  // its offset on the bench before it popped out (P6o)
+float aspect_ = 1;                     // read by the size callback during the next Begin
+WindowsMode mode_ = WindowsMode::App;  // the run's (P8p), kept by ResetBench
+Settings* settings_ = nullptr;         // the run's saved places (P8p)
+std::array<std::optional<ImVec2>, kBenchObjects> at_{};        // its next position, once
+std::array<std::optional<ImVec2>, kBenchObjects> size_{};      // its next size, once
 std::array<std::optional<Area>, kBenchObjects> filledFrom_{};  // filling the bench: where it was
-// A fill or its undoing waits in at_: the double-click that asked for it has begun to move the
-// window (ImGui, at that frame's end), and the move would put it back where it was.
+// P8p, per object: its next PlaceNext is a first show (false); where it was on the bench before it
+// went to the desktop (bench offset, size); its window (FillOnDoubleClick) and the frame it was
+// last seen; frames left before KeepPlaces watches it (the bench placed it); the area it had at
+// the last KeepPlaces.
+std::array<bool, kBenchObjects> shown_{};
+std::array<std::optional<Area>, kBenchObjects> benchAt_{};
+std::array<ImGuiID, kBenchObjects> window_{};
+std::array<int, kBenchObjects> seenFrame_{};
+std::array<int, kBenchObjects> settle_{};
+std::array<std::optional<Area>, kBenchObjects> last_{};
+std::vector<Area> placed_;  // put on the desktop this frame (PlaceOnDesktop)
+// A fill or its undoing, or a switch, waits in at_: a double-click that asked for it has begun
+// to move the window (ImGui, at that frame's end), and the move would put it back where it was.
 bool letGo_ = false;
 
 std::size_t Index(BenchObject object) { return static_cast<std::size_t>(object); }
-
-Area MainArea() {
-    const ImGuiViewport* main = ImGui::GetMainViewport();
-    return {main->Pos.x, main->Pos.y, main->Size.x, main->Size.y};
-}
-
-std::vector<Area> Displays() {
-    std::vector<Area> displays;
-    for (const ImGuiPlatformMonitor& m : ImGui::GetPlatformIO().Monitors) {
-        displays.push_back({m.WorkPos.x, m.WorkPos.y, m.WorkSize.x, m.WorkSize.y});
-    }
-    return displays;
-}
 
 // The objects whose window keeps its proportions (KeepAspect).
 bool KeepsAspect(BenchObject object) {
     return object == BenchObject::Tv || object == BenchObject::Keyboard ||
            object == BenchObject::Knob;
+}
+
+Area AreaOf(const ImGuiWindow& window) {
+    return {window.Pos.x, window.Pos.y, window.Size.x, window.Size.y};
+}
+
+Area Rounded(Area a) {
+    return {std::round(a.x), std::round(a.y), std::round(a.width), std::round(a.height)};
+}
+
+// The object's window when it was drawn this frame (or, with `orLast`, the last).
+ImGuiWindow* WindowOf(BenchObject object, bool orLast = false) {
+    const std::size_t i = Index(object);
+    if (window_[i] == 0 || (!orLast && seenFrame_[i] != ImGui::GetFrameCount())) {
+        return nullptr;
+    }
+    return ImGui::FindWindowByID(window_[i]);
+}
+
+bool OnMainViewport(const ImGuiWindow& window) {
+    return window.Viewport == nullptr || window.Viewport == ImGui::GetMainViewport();
 }
 
 void FillFrom(BenchObject object, Area from) {
@@ -64,26 +84,79 @@ void FillFrom(BenchObject object, Area from) {
                                 bench.min.y + (room.height - size.height) / 2};
 }
 
-void PopOutFrom(BenchObject object, Area rect) {
-    filledFrom_[Index(object)].reset();
+// A first show (P8p): where it opens, into at_ and size_. `first` its first bench area (screen).
+void FirstShow(BenchObject object, Area first) {
+    const std::size_t i = Index(object);
     const BenchRect bench = BenchArea();
-    benchAt_[Index(object)] = {rect.x - bench.min.x, rect.y - bench.min.y, 0, 0};
-    popped_[Index(object)] = true;
-    if (const auto beside = BesidePlace(rect, MainArea(), Displays())) {
-        at_[Index(object)] = ImVec2{beside->x, beside->y};
+    if (!PoppedOut(object)) {
+        if (benchAt_[i]) {  // back from the desktop: where it was on the bench (P6o's pop-in)
+            const Extent fit = FitBench({benchAt_[i]->width, benchAt_[i]->height}, bench.extent());
+            const Place at =
+                ReturnPlace({benchAt_[i]->x, benchAt_[i]->y, 0, 0}, fit, bench.extent());
+            at_[i] = ImVec2{bench.min.x + at.x, bench.min.y + at.y};
+            size_[i] = ImVec2{fit.width, fit.height};
+            benchAt_[i].reset();
+        } else {
+            at_[i] = ImVec2{first.x, first.y};
+            size_[i] = ImVec2{first.width, first.height};
+        }
+        return;
     }
-}
-
-void PopInSized(BenchObject object, ImVec2 size) {
-    const BenchRect bench = BenchArea();
-    popped_[Index(object)] = false;
-    const Extent fit = FitBench({size.x, size.y}, bench.extent());
-    size_[Index(object)] = ImVec2{fit.width, fit.height};
-    const Place at = ReturnPlace(benchAt_[Index(object)], fit, bench.extent());
-    at_[Index(object)] = ImVec2{bench.min.x + at.x, bench.min.y + at.y};
+    // On the desktop: from where it was before it filled the bench (a switch), else from where it
+    // is on the bench (it leaves it), else from its first place.
+    Area from = first;
+    if (benchAt_[i]) {
+        from = {bench.min.x + benchAt_[i]->x, bench.min.y + benchAt_[i]->y, benchAt_[i]->width,
+                benchAt_[i]->height};
+    } else if (const ImGuiWindow* window = WindowOf(object, true);
+               window != nullptr && OnMainViewport(*window)) {
+        from = AreaOf(*window);
+        benchAt_[i] = Area{from.x - bench.min.x, from.y - bench.min.y, from.width, from.height};
+    }
+    Area to;
+    if (settings_ != nullptr && settings_->places[i]) {
+        to = OnADisplay(*settings_->places[i], Displays());
+        placed_.push_back(to);
+    } else {
+        to = PlaceOnDesktop(from);
+    }
+    at_[i] = ImVec2{to.x, to.y};
+    size_[i] = ImVec2{to.width, to.height};
 }
 
 }  // namespace
+
+Area MainArea() {
+    const ImGuiViewport* main = ImGui::GetMainViewport();
+    return {main->Pos.x, main->Pos.y, main->Size.x, main->Size.y};
+}
+
+std::vector<Area> Displays() {
+    std::vector<Area> displays;
+    for (const ImGuiPlatformMonitor& m : ImGui::GetPlatformIO().Monitors) {
+        displays.push_back({m.WorkPos.x, m.WorkPos.y, m.WorkSize.x, m.WorkSize.y});
+    }
+    return displays;
+}
+
+std::vector<Area> DesktopAreas() {
+    std::vector<Area> areas = placed_;
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+        constexpr ImGuiWindowFlags kNot =
+            ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_Popup;
+        if ((window->Flags & kNot) == 0 && (window->Active || window->WasActive) &&
+            !OnMainViewport(*window)) {
+            areas.push_back(AreaOf(*window));
+        }
+    }
+    return areas;
+}
+
+Area PlaceOnDesktop(Area from) {
+    const Area to = SideBySide(std::span(&from, 1), DesktopAreas(), MainArea(), Displays())[0];
+    placed_.push_back(to);
+    return to;
+}
 
 BenchRect BenchArea() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -113,12 +186,12 @@ void PlaceNext(BenchObject object, ImVec2 first) {
         firstAt = {bench.min.x + in.x, bench.min.y + in.y};
         pivot = {0, 0};
     }
-    if (popAtStart_[i]) {
-        popAtStart_[i] = false;
-        PopOutFrom(object, {bench.min.x + place.x - place.pivotX * first.x,
-                            bench.min.y + place.y - place.pivotY * first.y, first.x, first.y});
+    if (!shown_[i] && LeavesBench(object)) {
+        shown_[i] = true;
+        settle_[i] = 2;
+        FirstShow(object, {firstAt.x, firstAt.y, first.x, first.y});
     }
-    if (popped_[i]) {
+    if (PoppedOut(object)) {
         // Its own viewport even over the main window (ImGui's GetWindowAlwaysWantOwnViewport).
         ImGuiWindowClass own;
         own.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
@@ -155,10 +228,13 @@ void KeepAspect(float aspect, float minWidth) {
         &aspect_);
 }
 
-void PopOnDoubleClick(BenchObject object) {
+void FillOnDoubleClick(BenchObject object) {
+    const std::size_t i = Index(object);
+    window_[i] = ImGui::GetCurrentWindow()->ID;
+    seenFrame_[i] = ImGui::GetFrameCount();
     if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ImGui::IsWindowHovered() &&
         !ImGui::IsAnyItemHovered()) {
-        TogglePop(object, ImGui::GetCurrentWindow()->Name);
+        ToggleFill(object, ImGui::GetCurrentWindow()->Name);
     }
 }
 
@@ -187,45 +263,91 @@ void Unfill(BenchObject object, std::optional<Extent> size) {
 
 bool Filled(BenchObject object) { return filledFrom_[Index(object)].has_value(); }
 
-void TogglePop(BenchObject object, const char* window) {
-    const ImGuiWindow* found = window != nullptr ? ImGui::FindWindowByName(window) : nullptr;
-    if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) {
-        // No desktop windows (P8f): the bench filled, and back.
-        if (Filled(object)) {
-            Unfill(object);
-        } else if (found != nullptr) {
-            FillFrom(object, {found->Pos.x, found->Pos.y, found->Size.x, found->Size.y});
-        }
-        return;
+void ToggleFill(BenchObject object, const char* window) {
+    if (WindowsModeNow() != WindowsMode::App) {
+        return;  // on the desktop a double-click does nothing (P8p)
     }
-    if (found == nullptr) {
-        if (!popped_[Index(object)]) {
-            PopOutAtStart(object);  // never drawn: from its default place, when it first comes out
-        }
-        return;
-    }
-    if (popped_[Index(object)]) {
-        PopInSized(object, found->Size);
-    } else {
-        PopOutFrom(object, {found->Pos.x, found->Pos.y, found->Size.x, found->Size.y});
+    if (Filled(object)) {
+        Unfill(object);
+    } else if (const ImGuiWindow* found =
+                   window != nullptr ? ImGui::FindWindowByName(window) : nullptr) {
+        FillFrom(object, AreaOf(*found));
     }
 }
 
-bool PoppedOut(BenchObject object) { return popped_[Index(object)]; }
+bool PoppedOut(BenchObject object) {
+    return WindowsModeNow() == WindowsMode::Desktop && LeavesBench(object);
+}
+
+void SetWindowsMode(WindowsMode mode) { mode_ = mode; }
+
+WindowsMode WindowsModeNow() {
+    return (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0 ? mode_
+                                                                                : WindowsMode::App;
+}
+
+void SetSettings(Settings* settings) { settings_ = settings; }
+
+void SwitchWindows(WindowsMode mode) {
+    const WindowsMode before = WindowsModeNow();
+    SetWindowsMode(mode);
+    if (WindowsModeNow() == before) {
+        return;
+    }
+    const BenchRect bench = BenchArea();
+    for (std::size_t i = 0; i < kBenchObjects; ++i) {
+        shown_[i] = false;
+        at_[i].reset();
+        size_[i].reset();
+        if (filledFrom_[i]) {  // it goes from where it was before it filled the bench
+            const Area& from = *filledFrom_[i];
+            benchAt_[i] = Area{from.x - bench.min.x, from.y - bench.min.y, from.width, from.height};
+            filledFrom_[i].reset();
+        }
+    }
+    letGo_ = true;
+}
+
+bool KeepPlaces() {
+    placed_.clear();
+    if (settings_ == nullptr) {
+        return false;
+    }
+    bool changed = false;
+    for (std::size_t i = 0; i < kBenchObjects; ++i) {
+        const auto object = static_cast<BenchObject>(i);
+        const ImGuiWindow* window = WindowOf(object);
+        if (!PoppedOut(object) || window == nullptr) {
+            continue;
+        }
+        const Area area = Rounded(AreaOf(*window));
+        if (settle_[i] > 0) {  // the bench placed it: not the player's
+            --settle_[i];
+            last_[i] = area;
+            continue;
+        }
+        if (ImGui::IsAnyMouseDown() || area == last_[i]) {
+            continue;
+        }
+        last_[i] = area;
+        settings_->places[i] = area;
+        changed = true;
+    }
+    return changed;
+}
 
 void ResetBench() {
-    popped_ = {};
-    popAtStart_ = {};
     at_ = {};
     size_ = {};
-    benchAt_ = {};
     filledFrom_ = {};
+    shown_ = {};
+    benchAt_ = {};
+    window_ = {};
+    seenFrame_ = {};
+    settle_ = {};
+    last_ = {};
+    placed_.clear();
     letGo_ = false;
-}
-
-void PopOutAtStart(BenchObject object) {
-    popped_[Index(object)] = true;
-    popAtStart_[Index(object)] = true;
 }
 
 void OnBench() { ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID); }

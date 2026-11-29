@@ -207,7 +207,7 @@ void KnobWindow::draw(bool& open, Session& session) {
     if (CaseClose()) {
         open = false;
     }
-    PopOnDoubleClick(BenchObject::Knob);
+    FillOnDoubleClick(BenchObject::Knob);
     CornerGrip();
     PinchResize();
     ImGui::End();

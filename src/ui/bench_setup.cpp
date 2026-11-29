@@ -131,23 +131,6 @@ std::expected<void, std::string> ApplyBenchOptions(Session& session, const Bench
     if (options.tv && session.tv() == nullptr) {
         return std::unexpected(std::string("this Machine has no TV"));
     }
-    for (const BenchObject object : options.pop) {
-        const bool has = object == BenchObject::Tv ? session.tv() != nullptr
-                         : object == BenchObject::Keyboard
-                             ? !session.inputs().keyboards().empty() ||
-                                   !session.inputs().matrixKeyboards().empty()
-                         : object == BenchObject::Knob   ? !session.inputs().knobs().empty()
-                         : object == BenchObject::Manual ? true
-                                                         : session.machine() != nullptr;
-        if (!has) {
-            return std::unexpected(
-                std::format("this Machine has no {}", object == BenchObject::Tv         ? "TV"
-                                                      : object == BenchObject::Keyboard ? "keyboard"
-                                                      : object == BenchObject::Knob
-                                                          ? "paddle controller"
-                                                          : "Board for the instruments"));
-        }
-    }
     for (const KnobSetting& knob : options.knob) {
         if (knob.at != 0) {  // bw run's and a Vetting Script's: the bench follows frames
             return std::unexpected("--knob: a time is for bw run");

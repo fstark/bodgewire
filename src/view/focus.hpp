@@ -55,7 +55,7 @@ public:
     // (`front`); else out with the focus (the caller brings the window to the front).
     void shelfClick(Owner instrument, bool front);
     void bringOut(Owner instrument);    // start-up flags: out, the owner unchanged
-    void bringOut(BenchObject object);  // the same for any object (--pop)
+    void bringOut(BenchObject object);  // the same for any object
     void clicked(Owner instrument);     // a click in its window: the focus, if out
     void closed(Owner instrument);      // its window closed: away; the probe takes the focus
     bool out(BenchObject object) const { return out_[static_cast<std::size_t>(object)]; }

@@ -959,7 +959,7 @@ bool AnalyzerWindow::draw(bool& open, Session& session) {
     if (CaseClose()) {
         open = false;
     }
-    PopOnDoubleClick(BenchObject::Analyzer);
+    FillOnDoubleClick(BenchObject::Analyzer);
     CornerGrip();
     PinchResize(rowsHovered);  // two fingers on the rows zoom the time and scroll them
     ImGui::End();

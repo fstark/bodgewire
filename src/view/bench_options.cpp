@@ -356,11 +356,6 @@ const std::array kFlags{
          }},
     Flag{"--mark", "dot|cross|check:X:Y,...", false,
          [](Options& o, std::string_view v) { return Each(o.bench.mark, v, ParseMark); }},
-    Flag{"--pop", "manual|tv|keyboard|knob|analyzer|scope,...", false,
-         [](Options& o, std::string_view v) {
-             return Each(o.bench.pop, v,
-                         [](std::string_view name) { return ObjectNamed(name); });
-         }},
     Flag{"--away", "tv|keyboard|knob,...", false,
          [](Options& o, std::string_view v) {
              return Each(o.bench.away, v, [](std::string_view name) {
@@ -535,6 +530,11 @@ const std::array kFlags{
     Flag{"--one-window", "", true,
          [](Options& o, std::string_view) -> Result {
              o.oneWindow = true;
+             return {};
+         }},
+    Flag{"--desktop", "", true,
+         [](Options& o, std::string_view) -> Result {
+             o.desktop = true;
              return {};
          }},
     Flag{"--screenshot", "OUT.png", true,

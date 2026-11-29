@@ -609,7 +609,7 @@ bool ScopeWindow::draw(bool& open, Session& session) {
     if (CaseClose()) {
         open = false;
     }
-    PopOnDoubleClick(BenchObject::Scope);
+    FillOnDoubleClick(BenchObject::Scope);
     CornerGrip();
     PinchResize(input.hover.has_value());  // two fingers on the screen zoom the time
     ImGui::End();

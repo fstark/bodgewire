@@ -328,7 +328,7 @@ void TvWindow::draw(bool& open, TvView& view) {
     const bool free = ImGui::IsItemHovered() && !ImGui::IsAnyItemActive() &&
                       !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !Touch().two;
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-        TogglePop(BenchObject::Tv, kTvWindowName);  // as a double-click on the case
+        ToggleFill(BenchObject::Tv, kTvWindowName);  // as a double-click on the case
     }
     std::optional<ImVec2> loupe = free || pressed ? std::optional(io.MousePos) : std::nullopt;
     if (loupeAt_) {
@@ -340,7 +340,7 @@ void TvWindow::draw(bool& open, TvView& view) {
     if (CaseClose()) {
         open = false;
     }
-    PopOnDoubleClick(BenchObject::Tv);
+    FillOnDoubleClick(BenchObject::Tv);
     CornerGrip();
     PinchResize();
     ImGui::End();

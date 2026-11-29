@@ -109,10 +109,10 @@ std::vector<Area> SideBySide(std::span<const Area> objects, std::span<const Area
 Area OnADisplay(Area place, std::span<const Area> displays);
 ```
 
-`SideBySide`, for an object `w × h` at top `y`:
+`SideBySide`, for an object `w × h` at top `y` (implemented in phase 3; phase 2's "past the furthest `already`" left no room between the main window and a saved window far out):
 
-- Right side: `cursor` starts at `main.x + main.width + kBenchMargin`, or at the right edge plus `kBenchMargin` of the furthest `already` area right of `main`. For each display `d` with `d.x + d.width > cursor`, in increasing `d.x`: `x = max(cursor, d.x)`; the first with `x + w ≤ d.x + d.width` and `h ≤ d.height` takes it, and `cursor` becomes `x + w + kBenchMargin`.
-- Else the left side: `cursor` starts at `main.x − kBenchMargin`, or at the left edge minus `kBenchMargin` of the furthest `already` area left of `main`. For each display with `d.x < cursor`, in decreasing `d.x`: `x = min(cursor − w, d.x + d.width − w)`; the first with `x ≥ d.x` and `h ≤ d.height` takes it, and `cursor` becomes `x − kBenchMargin`.
+- Right side: `x` starts at `main.x + main.width + kBenchMargin`. For each display `d` with `d.x + d.width > x`, in increasing `d.x`: `x = max(x, d.x)`; while the column `[x, x + w)` crosses a window taken (`already`, and those placed before it, by x alone), `x` moves to that window's right edge plus `kBenchMargin`; the first display with `x + w ≤ d.x + d.width` and `h ≤ d.height` takes it.
+- Else the left side, mirrored: the right edge starts at `main.x − kBenchMargin`, displays in decreasing `d.x`, a crossed window pushes it to that window's left edge minus `kBenchMargin`; it takes it when `right − w ≥ d.x` and `h ≤ d.height`.
 - `y = clamp(y, d.y, d.y + d.height − h)` on the display taken.
 
 `BesidePlace` goes: its one caller (`PopOutFrom`) goes in §3. Of its six cases, the two whose rule is not in a new case are rewritten on `SideBySide` with one object and no `already`, same numbers: `bench places: beside, moved up to fit the display's bottom` and `bench places: on a display further left, at its edge nearest the main window`. The other four ("right of the main window, its top kept", "left … when the right has no room", "no room either side", "a second display right of the first") are the new cases below and go.
@@ -124,7 +124,7 @@ Displays: A (0, 0, 1440, 900) holding the main window (0, 25, 1440, 875), B (144
 - `bench places: side by side outward, 16 px apart, tops kept`: TV (440 × 422 at y 16), binder (600 × 500 at y 210), keyboard (640 × 230 at y 470), in that order: x 1456, 1912, 2528; y 16, 210, 470 (the spec's §4 example).
 - `bench places: one that does not fit goes on the next display`: B (1440, 0, 1000, 1080) and C (2440, 0, 1920, 1080), the same three: the TV at 1456, the binder (it would cross B's edge at 2512) at C's 2440, the keyboard at 3056.
 - `bench places: left of the main window when the right is full`: only A and L (−1920, 0, 1920, 1080): the TV at −456 (its right edge 16 px left of the main window), the binder at −1072.
-- `bench places: past the desktop windows already out`: `already` holds (1456, 16, 440, 422); a lone scope (680 × 520) goes at 1912.
+- `bench places: past the desktop windows already out`: `already` holds (1456, 16, 440, 422); a lone scope (680 × 520) goes at 1912; with only (2800, 16, 440, 422) out, at 1456 (the gap before it).
 - `bench places: no room anywhere, it stays`: only A: the object's own area.
 - `bench places: a saved place on a display is kept`: (2000, 100, 440, 422) on B: as is.
 - `bench places: across two displays, on the one holding most of it`: (1300, 100, 440, 422) (140 px on A, 300 on B): (1440, 100).

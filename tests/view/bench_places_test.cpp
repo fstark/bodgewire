@@ -118,44 +118,6 @@ TEST_CASE("bench places: an object fills the bench, one that keeps its proportio
     CHECK(keyboard.height == Catch::Approx(kBench.width * 0.36f));
 }
 
-TEST_CASE("bench places: a popped-out object goes right of the main window, its top kept",
-          "[view]") {
-    const Area display{0, 25, 2560, 1390};
-    const Area main{200, 100, 1280, 800};
-    const auto place = BesidePlace({300, 400, 600, 500}, main, std::span(&display, 1));
-    REQUIRE(place);
-    CHECK(place->x == Catch::Approx(200 + 1280 + kBenchMargin));
-    CHECK(place->y == Catch::Approx(400));
-    CHECK(place->width == Catch::Approx(600));
-    CHECK(place->height == Catch::Approx(500));
-}
-
-TEST_CASE("bench places: left of the main window when the right has no room", "[view]") {
-    const Area display{0, 25, 2560, 1390};
-    const auto place =
-        BesidePlace({1500, 200, 600, 500}, {1000, 100, 1280, 800}, std::span(&display, 1));
-    REQUIRE(place);
-    CHECK(place->x == Catch::Approx(1000 - kBenchMargin - 600));
-    CHECK(place->y == Catch::Approx(200));
-}
-
-TEST_CASE("bench places: no room either side, the object stays where it was", "[view]") {
-    const Area display{0, 25, 1512, 957};
-    CHECK_FALSE(BesidePlace({300, 200, 600, 500}, {100, 60, 1280, 800}, std::span(&display, 1)));
-    // Too tall for the display beside it.
-    const Area wide{0, 0, 3000, 400};
-    CHECK_FALSE(BesidePlace({300, 0, 600, 500}, {100, 0, 1280, 400}, std::span(&wide, 1)));
-}
-
-TEST_CASE("bench places: a popped-out object goes on a second display right of the first",
-          "[view]") {
-    const Area displays[] = {{0, 25, 1512, 957}, {1512, 0, 1920, 1080}};
-    const auto place = BesidePlace({300, 200, 600, 500}, {100, 60, 1400, 800}, displays);
-    REQUIRE(place);
-    CHECK(place->x == Catch::Approx(100 + 1400 + kBenchMargin));
-    CHECK(place->y == Catch::Approx(200));
-}
-
 namespace {
 
 // P8p: A holds the main window, B to its right.
@@ -201,6 +163,9 @@ TEST_CASE("bench places: past the desktop windows already out", "[view]") {
     const Area scope{300, 180, 680, 520};
     const std::vector<Area> placed = SideBySide(std::span(&scope, 1), already, kMain, displays);
     CHECK(placed[0] == Area{1912, 180, 680, 520});
+    // A window further out leaves the gap before it free.
+    const Area far[] = {{2800, 16, 440, 422}};
+    CHECK(SideBySide(std::span(&scope, 1), far, kMain, displays)[0] == Area{1456, 180, 680, 520});
 }
 
 TEST_CASE("bench places: no room anywhere, it stays", "[view]") {

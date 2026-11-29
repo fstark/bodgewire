@@ -112,62 +112,55 @@ Extent FillBench(Extent bench, std::optional<float> aspect) {
     return {width, width * *aspect};
 }
 
-std::optional<Area> BesidePlace(Area object, Area main, std::span<const Area> displays) {
-    // Each side, each display: the place nearest to just beside the main window that lies on the
-    // display and still clears the main window.
-    for (const bool right : {true, false}) {
-        for (const Area& d : displays) {
-            const float x = right ? std::max(main.x + main.width + kBenchMargin, d.x)
-                                  : std::min(main.x - kBenchMargin - object.width,
-                                             d.x + d.width - object.width);
-            if (x < d.x || x + object.width > d.x + d.width || object.height > d.height) {
-                continue;
-            }
-            const float y = std::clamp(object.y, d.y, d.y + d.height - object.height);
-            return Area{x, y, object.width, object.height};
-        }
-    }
-    return std::nullopt;
-}
-
 bool LeavesBench(BenchObject object) {
     return object != BenchObject::Brief && object != BenchObject::Debug;
 }
 
 std::vector<Area> SideBySide(std::span<const Area> objects, std::span<const Area> already,
                              Area main, std::span<const Area> displays) {
-    const float mainRight = main.x + main.width;
-    float right = mainRight + kBenchMargin;  // the next place's left edge on the right side
-    float left = main.x - kBenchMargin;      // the next place's right edge on the left side
-    for (const Area& a : already) {
-        if (a.x >= mainRight) {
-            right = std::max(right, a.x + a.width + kBenchMargin);
-        } else if (a.x + a.width <= main.x) {
-            left = std::min(left, a.x - kBenchMargin);
-        }
-    }
+    std::vector<Area> taken(already.begin(), already.end());  // grows with each one placed
     std::vector<Area> byX(displays.begin(), displays.end());
     std::ranges::sort(byX, {}, &Area::x);
     const auto fit = [](float y, float h, const Area& d) {
         return std::clamp(y, d.y, d.y + d.height - h);
     };
+    // Whether [x, x + w) crosses a window taken (by x alone: a column is kept clear).
+    const auto crossing = [&](float x, float w) {
+        return std::ranges::find_if(
+            taken, [&](const Area& a) { return a.x < x + w && x < a.x + a.width; });
+    };
     std::vector<Area> placed;
     for (const Area& o : objects) {
         std::optional<Area> at;
+        float x = main.x + main.width + kBenchMargin;  // right of the main window, outward
         for (const Area& d : byX) {
-            const float x = std::max(right, d.x);
-            if (d.x + d.width > right && x + o.width <= d.x + d.width && o.height <= d.height) {
+            if (at || d.x + d.width <= x) {
+                continue;
+            }
+            x = std::max(x, d.x);
+            for (auto hit = crossing(x, o.width); hit != taken.end(); hit = crossing(x, o.width)) {
+                x = hit->x + hit->width + kBenchMargin;
+            }
+            if (x + o.width <= d.x + d.width && o.height <= d.height) {
                 at = Area{x, fit(o.y, o.height, d), o.width, o.height};
-                right = x + o.width + kBenchMargin;
-                break;
             }
         }
+        float right = main.x - kBenchMargin;  // else left of it, outward: its right edge
         for (auto d = byX.rbegin(); !at && d != byX.rend(); ++d) {
-            const float x = std::min(left - o.width, d->x + d->width - o.width);
-            if (d->x < left && x >= d->x && o.height <= d->height) {
-                at = Area{x, fit(o.y, o.height, *d), o.width, o.height};
-                left = x - kBenchMargin;
+            if (d->x >= right) {
+                continue;
             }
+            right = std::min(right, d->x + d->width);
+            for (auto hit = crossing(right - o.width, o.width); hit != taken.end();
+                 hit = crossing(right - o.width, o.width)) {
+                right = hit->x - kBenchMargin;
+            }
+            if (right - o.width >= d->x && o.height <= d->height) {
+                at = Area{right - o.width, fit(o.y, o.height, *d), o.width, o.height};
+            }
+        }
+        if (at) {
+            taken.push_back(*at);
         }
         placed.push_back(at.value_or(o));
     }

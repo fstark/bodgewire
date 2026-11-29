@@ -33,7 +33,7 @@ Chosen without asking (overturn any):
 - The card is a popup above the gear: "Settings", then "Windows" and a two-way choice, **In the app · On the desktop** (`Choice`, ControlHeight high); a click elsewhere closes it; a change applies at once and is saved.
 - The Brief (glued to the Board) and the Debug window stay on the bench in both settings.
 - A place is saved when a desktop window's place or size has changed and no mouse button is down (the end of a drag or a resize), in desktop logical px, beside the reading size in `settings.txt`.
-- "Bench order" is the order the bench draws its windows: TV, knob box, the torn-out pages, the binder, analyzer, scope, keyboard. An object coming out later with no saved place goes beside the main window past the desktop windows already out there: one rule for a bench's start, a switch and a later show.
+- "Bench order" is the order the bench draws its windows: TV, knob box, the torn-out pages, the binder, analyzer, scope, keyboard. An object coming out later with no saved place goes beside the main window in the first free place outward, past the desktop windows already out there: one rule for a bench's start, a switch and a later show.
 - The command line's `--desktop` and `--text-size` are for the run: never saved.
 - Back in the app, an object goes where it was on the bench before it went out, else its default place, shrunk in proportion to fit (as P6o's pop-in); an object filling the bench stops filling before it goes out.
 - A saved place is kept on a display when it is used (the object's first show on a bench, or a switch to the desktop), not while displays change during a bench.

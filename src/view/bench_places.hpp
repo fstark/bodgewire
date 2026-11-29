@@ -65,22 +65,15 @@ struct Area {
     float x = 0, y = 0, width = 0, height = 0;
     bool operator==(const Area&) const = default;
 };
-// Where an object popped out of the main window goes (P6j): right of `main` with kBenchMargin
-// between, else left of it, on the first display (each its work area) that holds the whole
-// object there; on a display further away, at its edge nearest the main window; its top where it
-// was, moved to fit that display's height. nullopt when neither side fits any display (it stays
-// where it was).
-std::optional<Area> BesidePlace(Area object, Area main, std::span<const Area> displays);
 // Whether `object` can be in a desktop window (P8p): every object but the Brief and Debug.
 bool LeavesBench(BenchObject object);
-// Where objects going to the desktop with no saved place go (P8p; BesidePlace for one), in the
-// order given, beside the main window side by side outward: right of `main`, kBenchMargin past
-// it and past the last placed on that side, on the first display from there (by x) that holds
-// the whole object; else left of `main` the same way, mirrored; its top kept, moved to fit that
-// display's height. An object neither side fits stays where it is (its own area). `already`:
-// the desktop windows out; those right of `main` (x at least its right edge) or left of it
-// (right edge at most its x) push the first place out on that side. `displays`: work areas.
-// One result per object.
+// Where objects going to the desktop with no saved place go (P8p; P6j for one), in the order
+// given, beside the main window side by side outward: right of `main`, at the first x from
+// kBenchMargin past it whose column (x to x + width) crosses no window taken (`already`, the
+// desktop windows out, and those placed before it), kBenchMargin past each it would cross, on
+// the first display from there (by x) that holds the whole object; else left of `main` the same
+// way, mirrored; its top kept, moved to fit that display's height. An object neither side fits
+// stays where it is (its own area). `displays`: work areas. One result per object.
 std::vector<Area> SideBySide(std::span<const Area> objects, std::span<const Area> already,
                              Area main, std::span<const Area> displays);
 // A saved place as it will be shown (P8p): as is when one display holds it whole; else on the
