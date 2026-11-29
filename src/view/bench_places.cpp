@@ -130,6 +130,78 @@ std::optional<Area> BesidePlace(Area object, Area main, std::span<const Area> di
     return std::nullopt;
 }
 
+bool LeavesBench(BenchObject object) {
+    return object != BenchObject::Brief && object != BenchObject::Debug;
+}
+
+std::vector<Area> SideBySide(std::span<const Area> objects, std::span<const Area> already,
+                             Area main, std::span<const Area> displays) {
+    const float mainRight = main.x + main.width;
+    float right = mainRight + kBenchMargin;  // the next place's left edge on the right side
+    float left = main.x - kBenchMargin;      // the next place's right edge on the left side
+    for (const Area& a : already) {
+        if (a.x >= mainRight) {
+            right = std::max(right, a.x + a.width + kBenchMargin);
+        } else if (a.x + a.width <= main.x) {
+            left = std::min(left, a.x - kBenchMargin);
+        }
+    }
+    std::vector<Area> byX(displays.begin(), displays.end());
+    std::ranges::sort(byX, {}, &Area::x);
+    const auto fit = [](float y, float h, const Area& d) {
+        return std::clamp(y, d.y, d.y + d.height - h);
+    };
+    std::vector<Area> placed;
+    for (const Area& o : objects) {
+        std::optional<Area> at;
+        for (const Area& d : byX) {
+            const float x = std::max(right, d.x);
+            if (d.x + d.width > right && x + o.width <= d.x + d.width && o.height <= d.height) {
+                at = Area{x, fit(o.y, o.height, d), o.width, o.height};
+                right = x + o.width + kBenchMargin;
+                break;
+            }
+        }
+        for (auto d = byX.rbegin(); !at && d != byX.rend(); ++d) {
+            const float x = std::min(left - o.width, d->x + d->width - o.width);
+            if (d->x < left && x >= d->x && o.height <= d->height) {
+                at = Area{x, fit(o.y, o.height, *d), o.width, o.height};
+                left = x - kBenchMargin;
+            }
+        }
+        placed.push_back(at.value_or(o));
+    }
+    return placed;
+}
+
+Area OnADisplay(Area place, std::span<const Area> displays) {
+    if (displays.empty()) {
+        return place;
+    }
+    const auto overlap = [&](const Area& d) {
+        const float w = std::min(place.x + place.width, d.x + d.width) - std::max(place.x, d.x);
+        const float h = std::min(place.y + place.height, d.y + d.height) - std::max(place.y, d.y);
+        return w > 0 && h > 0 ? w * h : 0.0f;
+    };
+    const auto centreDistance = [&](const Area& d) {
+        const float dx = (d.x + d.width / 2) - (place.x + place.width / 2);
+        const float dy = (d.y + d.height / 2) - (place.y + place.height / 2);
+        return dx * dx + dy * dy;
+    };
+    const Area* best = &displays.front();
+    for (const Area& d : displays) {
+        if (overlap(d) > overlap(*best) || (overlap(d) == overlap(*best) && overlap(d) == 0 &&
+                                            centreDistance(d) < centreDistance(*best))) {
+            best = &d;
+        }
+    }
+    const Area& d = *best;
+    const float scale = std::min({1.0f, d.width / place.width, d.height / place.height});
+    const float w = place.width * scale, h = place.height * scale;
+    return {std::clamp(place.x, d.x, d.x + d.width - w),
+            std::clamp(place.y, d.y, d.y + d.height - h), w, h};
+}
+
 Extent FitBench(Extent size, Extent bench) {
     const float scale = std::min({1.0f, bench.width / size.width, bench.height / size.height});
     return {size.width * scale, size.height * scale};

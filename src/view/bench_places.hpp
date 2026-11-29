@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace bw {
 
@@ -70,6 +71,23 @@ struct Area {
 // was, moved to fit that display's height. nullopt when neither side fits any display (it stays
 // where it was).
 std::optional<Area> BesidePlace(Area object, Area main, std::span<const Area> displays);
+// Whether `object` can be in a desktop window (P8p): every object but the Brief and Debug.
+bool LeavesBench(BenchObject object);
+// Where objects going to the desktop with no saved place go (P8p; BesidePlace for one), in the
+// order given, beside the main window side by side outward: right of `main`, kBenchMargin past
+// it and past the last placed on that side, on the first display from there (by x) that holds
+// the whole object; else left of `main` the same way, mirrored; its top kept, moved to fit that
+// display's height. An object neither side fits stays where it is (its own area). `already`:
+// the desktop windows out; those right of `main` (x at least its right edge) or left of it
+// (right edge at most its x) push the first place out on that side. `displays`: work areas.
+// One result per object.
+std::vector<Area> SideBySide(std::span<const Area> objects, std::span<const Area> already,
+                             Area main, std::span<const Area> displays);
+// A saved place as it will be shown (P8p): as is when one display holds it whole; else on the
+// display holding most of it, else (on none: a display unplugged) the nearest display by the
+// centres' distance; shrunk in proportion to fit that display, then moved just enough to lie
+// inside it. As is when there are no displays.
+Area OnADisplay(Area place, std::span<const Area> displays);
 // A size back on the bench: as is when it fits `bench`, else shrunk in proportion to fit.
 Extent FitBench(Extent size, Extent bench);
 // Where an object popped back in goes (P6o): its top left at `offset` (x, y; no pivot), where it

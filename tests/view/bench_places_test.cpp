@@ -3,6 +3,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <vector>
+
 using namespace bw;
 
 namespace {
@@ -128,14 +130,6 @@ TEST_CASE("bench places: a popped-out object goes right of the main window, its 
     CHECK(place->height == Catch::Approx(500));
 }
 
-TEST_CASE("bench places: a popped-out object moves up to fit the display's bottom", "[view]") {
-    const Area display{0, 25, 2560, 1390};
-    const auto place =
-        BesidePlace({300, 1100, 600, 500}, {200, 100, 1280, 800}, std::span(&display, 1));
-    REQUIRE(place);
-    CHECK(place->y == Catch::Approx(25 + 1390 - 500));
-}
-
 TEST_CASE("bench places: left of the main window when the right has no room", "[view]") {
     const Area display{0, 25, 2560, 1390};
     const auto place =
@@ -162,6 +156,94 @@ TEST_CASE("bench places: a popped-out object goes on a second display right of t
     CHECK(place->y == Catch::Approx(200));
 }
 
+namespace {
+
+// P8p: A holds the main window, B to its right.
+constexpr Area kA{0, 0, 1440, 900};
+constexpr Area kB{1440, 0, 1920, 1080};
+constexpr Area kMain{0, 25, 1440, 875};
+constexpr Area kTv{1000, 16, 440, 422};
+constexpr Area kBinder{20, 210, 600, 500};
+constexpr Area kKeyboard{500, 470, 640, 230};
+
+}  // namespace
+
+TEST_CASE("bench places: side by side outward, 16 px apart, tops kept", "[view]") {
+    const Area displays[] = {kA, kB};
+    const Area objects[] = {kTv, kBinder, kKeyboard};
+    const std::vector<Area> placed = SideBySide(objects, {}, kMain, displays);
+    REQUIRE(placed.size() == 3);
+    CHECK(placed[0] == Area{1456, 16, 440, 422});
+    CHECK(placed[1] == Area{1912, 210, 600, 500});
+    CHECK(placed[2] == Area{2528, 470, 640, 230});
+}
+
+TEST_CASE("bench places: one that does not fit goes on the next display", "[view]") {
+    const Area displays[] = {{2440, 0, 1920, 1080}, kA, {1440, 0, 1000, 1080}};  // any order
+    const Area objects[] = {kTv, kBinder, kKeyboard};
+    const std::vector<Area> placed = SideBySide(objects, {}, kMain, displays);
+    CHECK(placed[0].x == 1456);
+    CHECK(placed[1].x == 2440);  // past B's edge at 2512
+    CHECK(placed[2].x == 3056);
+}
+
+TEST_CASE("bench places: left of the main window when the right is full", "[view]") {
+    const Area displays[] = {kA, {-1920, 0, 1920, 1080}};
+    const Area objects[] = {kTv, kBinder};
+    const std::vector<Area> placed = SideBySide(objects, {}, kMain, displays);
+    CHECK(placed[0] == Area{-456, 16, 440, 422});
+    CHECK(placed[1] == Area{-1072, 210, 600, 500});
+}
+
+TEST_CASE("bench places: past the desktop windows already out", "[view]") {
+    const Area displays[] = {kA, kB};
+    const Area already[] = {{1456, 16, 440, 422}, {200, 300, 600, 500}};  // the second on the bench
+    const Area scope{300, 180, 680, 520};
+    const std::vector<Area> placed = SideBySide(std::span(&scope, 1), already, kMain, displays);
+    CHECK(placed[0] == Area{1912, 180, 680, 520});
+}
+
+TEST_CASE("bench places: no room anywhere, it stays", "[view]") {
+    const std::vector<Area> placed = SideBySide(std::span(&kTv, 1), {}, kMain, std::span(&kA, 1));
+    CHECK(placed[0] == kTv);
+    // Too tall for the display beside it.
+    const Area wide{0, 0, 3000, 400};
+    const Area tall{300, 0, 600, 500};
+    CHECK(SideBySide(std::span(&tall, 1), {}, {100, 0, 1280, 400}, std::span(&wide, 1))[0] == tall);
+}
+
+TEST_CASE("bench places: beside, moved up to fit the display's bottom", "[view]") {
+    const Area display{0, 25, 2560, 1390};
+    const Area object{300, 1100, 600, 500};
+    const auto placed =
+        SideBySide(std::span(&object, 1), {}, {200, 100, 1280, 800}, std::span(&display, 1));
+    CHECK(placed[0].x == Catch::Approx(200 + 1280 + kBenchMargin));
+    CHECK(placed[0].y == Catch::Approx(25 + 1390 - 500));
+}
+
+TEST_CASE("bench places: a saved place on a display is kept", "[view]") {
+    const Area displays[] = {kA, kB};
+    CHECK(OnADisplay({2000, 100, 440, 422}, displays) == Area{2000, 100, 440, 422});
+    CHECK(OnADisplay({2000, 100, 440, 422}, {}) == Area{2000, 100, 440, 422});  // none known
+}
+
+TEST_CASE("bench places: across two displays, on the one holding most of it", "[view]") {
+    const Area displays[] = {kA, kB};
+    CHECK(OnADisplay({1300, 100, 440, 422}, displays) == Area{1440, 100, 440, 422});
+    CHECK(OnADisplay({1100, 100, 440, 422}, displays) == Area{1000, 100, 440, 422});
+}
+
+TEST_CASE("bench places: on a display gone, on the nearest", "[view]") {
+    const Area displays[] = {kA, kB};
+    CHECK(OnADisplay({4000, 100, 440, 422}, displays) == Area{2920, 100, 440, 422});
+    CHECK(OnADisplay({-3000, 900, 440, 422}, displays) == Area{0, 478, 440, 422});
+}
+
+TEST_CASE("bench places: larger than its display, shrunk in proportion", "[view]") {
+    const Area displays[] = {kA, kB};
+    CHECK(OnADisplay({1440, 0, 2400, 1200}, displays) == Area{1440, 0, 1920, 960});
+}
+
 TEST_CASE("bench places: back on the bench, a size kept or shrunk in proportion", "[view]") {
     const Extent fits = FitBench({600, 500}, kBench);
     CHECK(fits.width == Catch::Approx(600));
@@ -178,10 +260,10 @@ TEST_CASE("bench places: on a display further left, at its edge nearest the main
           "[view]") {
     // The laptop's display, and one up and to the left whose right edge is the laptop's left.
     const Area displays[] = {{0, 33, 1512, 949}, {-3008, -1114, 3008, 1662}};
-    const auto place = BesidePlace({140, 331, 600, 500}, {116, 107, 1280, 800}, displays);
-    REQUIRE(place);
-    CHECK(place->x == Catch::Approx(-600));
-    CHECK(place->y == Catch::Approx(-1114 + 1662 - 500));
+    const Area object{140, 331, 600, 500};
+    const auto placed = SideBySide(std::span(&object, 1), {}, {116, 107, 1280, 800}, displays);
+    CHECK(placed[0].x == Catch::Approx(-600));
+    CHECK(placed[0].y == Catch::Approx(-1114 + 1662 - 500));
 }
 
 TEST_CASE("bench places: popped back in, where it was, moved inside the bench", "[view]") {
