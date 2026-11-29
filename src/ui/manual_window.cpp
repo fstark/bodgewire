@@ -552,9 +552,14 @@ void ManualWindows::tabs(BoardView& board, bool giveUp) {
             ImGui::SetTooltip("No Board: no repairs");
         }
     }
-    // The tab dragged, at the pointer, over the bench (the main viewport's foreground).
+    // The tab dragged, at the pointer, over the bench (the main viewport's foreground), or on the
+    // desktop (P8p) over the app's window under the pointer.
     if (dragging_ && dragging_->moving && scene) {
-        ImDrawList& ghost = *ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
+        ImGuiViewport* under = ImGui::FindViewportByID(ImGui::GetIO().MouseHoveredViewport);
+        ImDrawList& ghost = *ImGui::GetForegroundDrawList(
+            under != nullptr && WindowsModeNow() == WindowsMode::Desktop
+                ? under
+                : ImGui::GetMainViewport());
         const ImVec2 half{(right - pageRight - kTabSetBack) / 2, kTabHeight / 2};
         const ImVec2 gMin{mouse.x - half.x, mouse.y - half.y};
         const ImVec2 gMax{mouse.x + half.x, mouse.y + half.y};

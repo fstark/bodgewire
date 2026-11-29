@@ -13,7 +13,8 @@ namespace bw {
 // (P7a), the controls, the Board's tools, the instruments; at the right end this Machine's brief,
 // binder and Machine slot.
 enum class Item : std::uint8_t {
-    Leave,  // back to the launcher (P7a)
+    Leave,     // back to the launcher (P7a)
+    Settings,  // the Settings card (P8p): where the bench's objects open
     Power,
     RunSwitch,  // pause, real time, as fast as possible
     Reset,      // every repair undone, asked first

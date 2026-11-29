@@ -368,6 +368,25 @@ void Leave(Pen& p) {
     p.box(26, 22, 47, 34, kArrow, 2);
 }
 
+// A gear (P8p): the Settings card. Eight teeth round a wheel with a hole, the arrow's colour.
+void Gear(Pen& p) {
+    constexpr ImU32 kWheel = IM_COL32(214, 192, 160, 255);
+    constexpr ImU32 kHole = IM_COL32(58, 44, 34, 255);
+    constexpr float kPi = std::numbers::pi_v<float>;
+    constexpr float cx = 28, cy = 28;
+    for (int k = 0; k < 8; ++k) {
+        const float a = static_cast<float>(k) * kPi / 4;
+        const auto pt = [&](float r, float da) {
+            return ImVec2{cx + r * std::cos(a + da), cy + r * std::sin(a + da)};
+        };
+        const ImVec2 b0 = pt(12, -0.26f), b1 = pt(12, 0.26f), t1 = pt(19, 0.17f),
+                     t0 = pt(19, -0.17f);
+        p.quad(b0.x, b0.y, b1.x, b1.y, t1.x, t1.y, t0.x, t0.y, kWheel);
+    }
+    p.disc(cx, cy, 14, kWheel);
+    p.disc(cx, cy, 5.5f, kHole);
+}
+
 // An arrow turning back on itself, anticlockwise: undo.
 void Reset(Pen& p) {
     constexpr ImU32 kArrow = IM_COL32(214, 192, 160, 255);
@@ -437,6 +456,9 @@ void DrawItem(ImDrawList& list, Item item, ImVec2 min, ImVec2 max, const ItemLoo
     switch (item) {
     case Item::Leave:
         Leave(p);
+        break;
+    case Item::Settings:
+        Gear(p);
         break;
     case Item::Power:
         Power(p, look);

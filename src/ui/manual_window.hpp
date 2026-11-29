@@ -51,6 +51,12 @@ public:
     // --sheets (P8o): `chip`'s page pinned on a tab, before the binder comes out.
     void pin(std::size_t chip) { binder_.pin(chip); }
     // --sheets REF:out (P8o): `chip`'s page torn out, on the bench's right half.
+    // The Settings card's switch (P8p): every torn-out page placed again at its next draw.
+    void switchWindows() {
+        for (SheetWindow& sheet : torn_) {
+            sheet.again();
+        }
+    }
     void tearOutAtStart(std::size_t chip) {
         torn_.emplace_back(chip, std::nullopt, kFirstPage, static_cast<int>(torn_.size()));
     }

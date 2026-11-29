@@ -63,7 +63,7 @@ configure_file(page_fonts_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/page_fonts_dat
 add_executable(bw_ui main.cpp gestures.cpp touch.cpp view_buttons.cpp controls.cpp bench_input.cpp bench_setup.cpp tool_click.cpp ${bw_gpu_render} window_order.cpp analyzer_window.cpp board_look.cpp board_view.cpp chip_panel.cpp contents_page.cpp instrument_marks.cpp keyboard_capture.cpp
                      keyboard_window.cpp matrix_capture.cpp matrix_keyboard_window.cpp keycap.cpp board_keys.cpp manual_view.cpp meter_lcd.cpp scope_window.cpp scope_case.cpp case_keys.cpp bw_logo.cpp
                      shelf.cpp shelf_drawings.cpp tv_view.cpp tv_window.cpp knob_window.cpp bench.cpp
-                     manual_window.cpp paper.cpp sheet_window.cpp page_fonts.cpp brief_window.cpp thank_you_card.cpp debug_window.cpp question_popup.cpp progress_store.cpp launcher.cpp loaded.cpp board_tags.cpp title.cpp
+                     manual_window.cpp paper.cpp sheet_window.cpp page_fonts.cpp brief_window.cpp thank_you_card.cpp debug_window.cpp question_popup.cpp settings_card.cpp progress_store.cpp launcher.cpp loaded.cpp board_tags.cpp title.cpp
                      ${CMAKE_CURRENT_BINARY_DIR}/keycap_font.cpp ${CMAKE_CURRENT_BINARY_DIR}/drawing_font.cpp ${CMAKE_CURRENT_BINARY_DIR}/pet_font.cpp
                      ${CMAKE_CURRENT_BINARY_DIR}/title_font.cpp ${CMAKE_CURRENT_BINARY_DIR}/page_fonts_data.cpp)
 target_link_libraries(bw_ui PRIVATE bw_session bw_machine bw_manual bw_runner bw_view bw_imgui

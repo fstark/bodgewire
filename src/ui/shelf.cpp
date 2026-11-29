@@ -43,8 +43,9 @@ struct Entry {
 };
 
 // The fixed order, the same on every Machine.
-constexpr std::array<Entry, 16> kItems{{
+constexpr std::array<Entry, 17> kItems{{
     {Item::Leave, "Back to the Machines", Tray::Leave, 1},
+    {Item::Settings, "Settings: windows in the app or on the desktop", Tray::Leave, 1},
     {Item::Power, "Power", Tray::Controls, 1},
     {Item::RunSwitch,
      "Pause, slow motion (a quarter of real time), real time, or as fast as possible",
@@ -254,7 +255,9 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
     // The brief only on a Puzzle: not grayed, left out.
     std::vector<Entry> items;
     for (const Entry& entry : kItems) {
-        if (entry.item != Item::Brief || hasBrief) {
+        // The Settings card has nothing to set without desktop windows (the web, --one-window).
+        const bool desktop = (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0;
+        if ((entry.item != Item::Brief || hasBrief) && (entry.item != Item::Settings || desktop)) {
             items.push_back(entry);
         }
     }
@@ -314,6 +317,9 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
         const ImVec2 min{xs[i], top}, max{xs[i] + w, top + cell};
         if (entry.item == Item::Leave) {
             leaveAt = {min.x - kTrayPad, origin.y - cellGap};
+        }
+        if (entry.item == Item::Settings) {
+            settingsAt = {min.x - kTrayPad, origin.y - cellGap};
         }
         if (entry.item == Item::Reset) {
             resetAt = {min.x - kTrayPad, origin.y - cellGap};
@@ -445,6 +451,9 @@ void Shelf::draw(Session& session, BoardView& board, Focus& focus, RunSwitch& ru
             switch (entry.item) {
             case Item::Leave:
                 leaveClicked = true;
+                break;
+            case Item::Settings:
+                settingsClicked = true;
                 break;
             case Item::Reset:
                 resetClicked = true;

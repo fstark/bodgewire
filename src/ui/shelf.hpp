@@ -47,11 +47,13 @@ public:
     bool canLeave = false;      // a machines/ known: the Leave tray's arrow is live (P7a)
     bool leaveClicked = false;  // set by draw() on a click on it, reset by its caller
     ImVec2 leaveAt{};  // above the Leave arrow, screen px: where its question opens upwards
-    bool resetClicked = false;  // the Reset (every repair undone), as leaveClicked
-    ImVec2 resetAt{};           // above it, as leaveAt
-    ImVec2 meterAt{};           // the Multimeter's drawing's centre x on the shelf's top edge (P8g)
-    bool running = false;       // the runner running (not off, not paused)
-    double speedRatio = 0;      // simulated over wall time, shown on the run switch
+    bool settingsClicked = false;  // the gear (P8p), as leaveClicked
+    ImVec2 settingsAt{};           // above it, as leaveAt: where the Settings card opens
+    bool resetClicked = false;     // the Reset (every repair undone), as leaveClicked
+    ImVec2 resetAt{};              // above it, as leaveAt
+    ImVec2 meterAt{};       // the Multimeter's drawing's centre x on the shelf's top edge (P8g)
+    bool running = false;   // the runner running (not off, not paused)
+    double speedRatio = 0;  // simulated over wall time, shown on the run switch
 
 private:
     struct Devices {

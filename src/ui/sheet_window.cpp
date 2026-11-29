@@ -5,6 +5,8 @@
 #include <cfloat>
 #include <string>
 
+#include <imgui_internal.h>
+
 #include "ui/bench.hpp"
 #include "ui/page_fonts.hpp"
 #include "ui/paper.hpp"
@@ -41,6 +43,41 @@ void DrawTornPaper(ImDrawList& list, ImVec2 min, ImVec2 max) {
 
 }  // namespace
 
+void SheetWindow::place(const std::string& name, bool desktop) {
+    const BenchRect bench = BenchArea();
+    const ImVec2 room = {bench.max.x - bench.min.x, bench.max.y - bench.min.y};
+    const ImGuiWindow* window = ImGui::FindWindowByName(name.c_str());
+    const ImVec2 size = window != nullptr ? window->Size
+                                          : ImVec2{std::min(page_.x + kLeft + kRight, room.x),
+                                                   std::min(page_.y + kTop + kBottom, room.y)};
+    const float step = kCascade * static_cast<float>(cascade_);
+    const ImVec2 cascade{bench.min.x + room.x / 2 + step, bench.min.y + 40 + step};
+    Area to;
+    if (!desktop && benchAt_) {  // back from the desktop: where it was on the bench (P8p)
+        const Extent fit = FitBench({benchAt_->width, benchAt_->height}, bench.extent());
+        const Place at = ReturnPlace({benchAt_->x, benchAt_->y, 0, 0}, fit, bench.extent());
+        to = {bench.min.x + at.x, bench.min.y + at.y, fit.width, fit.height};
+        benchAt_.reset();
+    } else if (!desktop) {
+        ImVec2 at = at_.value_or(cascade);
+        at.x = std::clamp(at.x, bench.min.x, std::max(bench.min.x, bench.max.x - size.x));
+        at.y = std::clamp(at.y, bench.min.y, std::max(bench.min.y, bench.max.y - size.y));
+        to = {at.x, at.y, size.x, size.y};
+    } else if (at_) {  // dropped on the desktop: there, kept on a display
+        to = OnADisplay({at_->x, at_->y, size.x, size.y}, Displays());
+    } else {  // from where it is on the bench (a switch), else its cascade place: beside
+        Area from{cascade.x, cascade.y, size.x, size.y};
+        if (window != nullptr &&
+            (window->Viewport == nullptr || window->Viewport == ImGui::GetMainViewport())) {
+            from = {window->Pos.x, window->Pos.y, size.x, size.y};
+            benchAt_ = Area{from.x - bench.min.x, from.y - bench.min.y, size.x, size.y};
+        }
+        to = PlaceOnDesktop(from);
+    }
+    ImGui::SetNextWindowPos({to.x, to.y}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize({to.width, to.height}, ImGuiCond_Always);
+}
+
 SheetWindow::SheetWindow(std::size_t chip, std::optional<ImVec2> at, ImVec2 page, int cascade)
     : chip_(chip), at_(at), page_(page), cascade_(cascade) {}
 
@@ -51,19 +88,18 @@ bool SheetWindow::draw(const Manuals& manuals, BoardView& board, const LoadedCir
     }
     const std::string& reference = scene->board().components[chip_].reference;
     const ImVec2 least{kPageMinWidth + kLeft + kRight, kMinHeight};
-    OnBench();
+    const std::string name = "###sheet " + reference;
+    const bool desktop = WindowsModeNow() == WindowsMode::Desktop;
+    if (desktop) {  // its own viewport even over the main window, as PlaceNext's objects (P8p)
+        ImGuiWindowClass own;
+        own.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+        ImGui::SetNextWindowClass(&own);
+    } else {
+        OnBench();
+    }
     if (first_) {
         first_ = false;
-        const BenchRect bench = BenchArea();
-        const ImVec2 room = {bench.max.x - bench.min.x, bench.max.y - bench.min.y};
-        const ImVec2 size{std::min(page_.x + kLeft + kRight, room.x),
-                          std::min(page_.y + kTop + kBottom, room.y)};
-        const float step = kCascade * static_cast<float>(cascade_);
-        ImVec2 at = at_.value_or(ImVec2{bench.min.x + room.x / 2 + step, bench.min.y + 40 + step});
-        at.x = std::clamp(at.x, bench.min.x, std::max(bench.min.x, bench.max.x - size.x));
-        at.y = std::clamp(at.y, bench.min.y, std::max(bench.min.y, bench.max.y - size.y));
-        ImGui::SetNextWindowPos(at, ImGuiCond_Always);
-        ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+        place(name, desktop);
     }
     if (front_) {
         front_ = false;
@@ -73,7 +109,6 @@ bool SheetWindow::draw(const Manuals& manuals, BoardView& board, const LoadedCir
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
-    const std::string name = "###sheet " + reference;
     const bool visible =
         ImGui::Begin(name.c_str(), nullptr,
                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings |

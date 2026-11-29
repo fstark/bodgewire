@@ -61,6 +61,7 @@
 #include "ui/progress_store.hpp"
 #include "ui/question_popup.hpp"
 #include "ui/scope_window.hpp"
+#include "ui/settings_card.hpp"
 #include "ui/shelf.hpp"
 #include "ui/shelf_drawings.hpp"
 #include "ui/thank_you_card.hpp"
@@ -456,6 +457,7 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
     bool powerOnNext = false;
     bool askAtStart = options.bench.ask.has_value();
     // Back to the launcher (P7a): at once, or asked first when the Board holds work.
+    SettingsCard settingsCard;  // the shelf's gear (P8p)
     QuestionPopup leaveQuestion(
         "##leave", "Back to the Machines? The repairs and pencil marks on this Board are lost.",
         false);
@@ -769,6 +771,10 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
             }
             shelf.leaveClicked = leaveAtStart = false;
         }
+        if (shelf.settingsClicked) {
+            settingsCard.open(shelf.settingsAt);
+            shelf.settingsClicked = false;
+        }
         if (shelf.resetClicked || resetAtStart) {
             resetQuestion.open(shelf.resetAt, {0, 1});
             shelf.resetClicked = resetAtStart = false;
@@ -830,6 +836,12 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
                 powerOnNext = true;
             }
             session.undoRepairs();
+        }
+        if (const auto windows = settingsCard.draw()) {  // every object out moves (P8p)
+            SwitchWindows(*windows);
+            manualWindows.switchWindows();
+            settings.settings().windows = *windows;
+            settings.save();
         }
         // Opening a popup closes any other: the card waits for an open question's answer.
         if (cardDue && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
