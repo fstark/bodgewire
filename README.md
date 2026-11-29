@@ -7,8 +7,8 @@ what to build and checking the result. If you'd rather stay away from AI-made pr
 the place to stop reading. No hard feelings.
 
 Try it in your browser: [fstark.github.io/bodgewire](https://fstark.github.io/bodgewire/).
-Every Machine is there, slower than the desktop build (a fast computer helps), and without the
-pop-out windows. It's not really playable that way, but it gives a good idea of what the game
+Every Machine is there, slower than the desktop build (a fast computer helps), and everything
+stays in one window. It's not really playable that way, but it gives a good idea of what the game
 looks like.
 
 ## The goal
@@ -136,8 +136,8 @@ And you can look inside the memory chips: the BW-2001's ROM disassembled as 6502
 ### And the rest
 
 - **The post-it** with the Puzzle's symptom.
-- **The Machine's own devices**: its TV, keyboard or paddle knobs, each in a window you can pop
-  out to its own window on the desktop.
+- **The Machine's own devices**: its TV, keyboard or paddle knobs, in windows on the bench, or
+  each in a desktop window of its own (a setting).
 - **Controls**: power, pause / slow motion (a quarter of real time) / real time / as fast as
   possible, and Reset to undo every repair (your pencil marks stay).
 - **View buttons** beside the Board: fit the whole Board, switch between the real and the plain
@@ -297,7 +297,7 @@ It was tried on a very slow machine, an Intel i7-6700K from 2015. The small boar
 but Paddle Tennis runs at three quarters of its real speed, the BW-2001 at an eighth and the BW-80
 at a twelfth.
 
-On a Wayland desktop it runs through XWayland, so that an object can pop out into its own window.
+On a Wayland desktop it runs through XWayland, so that objects can have desktop windows of their own.
 To run it on Wayland itself, start it with `SDL_VIDEO_DRIVER=wayland`: everything then stays
 inside the main window, as on the web.
 
