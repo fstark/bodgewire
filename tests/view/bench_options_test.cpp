@@ -55,6 +55,11 @@ TEST_CASE("bench options: a file's bench flags", "[view]") {
     const auto sheet = Parse({"m.bwp", "--sheets", "U1", "--manual", "sheet"});
     REQUIRE(sheet.has_value());
     CHECK(sheet->bench.manual == Divider::Sheet);
+    // Torn out: not counted among the three pinned.
+    const auto out = Parse({"m.bwp", "--sheets", "U1,U2,U3,U4:out,U5:out"});
+    REQUIRE(out.has_value());
+    CHECK(out->bench.sheets[3] == SheetOption{"U4", true});
+    CHECK(Parse({"m.bwp", "--sheets", "U1:out", "--manual", "sheet"}).error().empty());
 }
 
 TEST_CASE("bench options: usage errors", "[view]") {

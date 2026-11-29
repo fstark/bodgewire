@@ -410,7 +410,9 @@ BenchResult RunBench(SDL_Window* window, GpuRender& gpu, const OpenedMachine& lo
         bool pinned = false;
         for (const auto& [reference, out] : options.bench.sheets) {
             const std::size_t chip = *scene.componentIndex(reference);
-            if (!out) {
+            if (out) {
+                manualWindows.tearOutAtStart(chip);
+            } else {
                 manualWindows.pin(chip);
                 pinned = true;
             }

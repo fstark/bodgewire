@@ -441,10 +441,6 @@ const std::array kFlags{
                  if (colon != std::string::npos && item.substr(colon + 1) != "out") {
                      return Bad();
                  }
-                 // A torn-out page (:out) comes in P8o phase 3.
-                 if (colon != std::string::npos) {
-                     return Bad();
-                 }
                  o.bench.sheets.emplace_back(item.substr(0, colon), colon != std::string::npos);
              }
              return std::ranges::count(o.bench.sheets, false, &SheetOption::second) <=

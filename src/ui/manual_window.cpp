@@ -13,6 +13,7 @@
 #include "ui/bench.hpp"
 #include "ui/controls.hpp"
 #include "ui/page_fonts.hpp"
+#include "ui/paper.hpp"
 #include "ui/touch.hpp"
 #include "view/bench_places.hpp"
 #include "view/case_strip.hpp"
@@ -45,12 +46,9 @@ constexpr float kPi = std::numbers::pi_v<float>;
 
 constexpr ImU32 kCover = IM_COL32(36, 60, 115, 255);
 constexpr ImU32 kCoverEdgeLight = IM_COL32(70, 100, 160, 255);
-constexpr ImU32 kPaper = IM_COL32(246, 242, 228, 255);
 constexpr ImU32 kShadow = IM_COL32(0, 0, 0, 60);
-constexpr ImU32 kHole = IM_COL32(200, 195, 180, 255);
 constexpr ImU32 kRing = IM_COL32(190, 190, 198, 255);
 constexpr ImU32 kRingDark = IM_COL32(110, 110, 120, 255);
-constexpr ImU32 kInk = IM_COL32(30, 30, 35, 255);
 constexpr ImU32 kTabRule = IM_COL32(0, 0, 0, 50);
 constexpr ImU32 kSizeKeyFill = IM_COL32(46, 74, 135, 255);  // the cover, raised
 constexpr ImU32 kSizeKeyInk = IM_COL32(235, 232, 220, 255);
@@ -144,34 +142,6 @@ ImU32 Scaled(ImU32 colour, float brightness, float alpha = 1) {
     return ImGui::GetColorU32({c.x * brightness, c.y * brightness, c.z * brightness, c.w * alpha});
 }
 
-// The page's colours, pushed around its child window (kPaperColours of them).
-void PushPaper() {
-    constexpr ImVec4 kTan{0.88f, 0.83f, 0.71f, 1}, kTanHover{0.84f, 0.78f, 0.63f, 1},
-        kTanActive{0.80f, 0.73f, 0.57f, 1};
-    ImGui::PushStyleColor(ImGuiCol_Text, kInk);
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, IM_COL32(120, 115, 105, 255));
-    ImGui::PushStyleColor(ImGuiCol_Header, kTan);
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, kTanHover);
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive, kTanActive);
-    ImGui::PushStyleColor(ImGuiCol_Button, kTan);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kTanHover);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, kTanActive);
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, IM_COL32(0, 0, 0, 0));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, IM_COL32(190, 180, 160, 255));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, IM_COL32(170, 160, 140, 255));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, IM_COL32(150, 140, 120, 255));
-    ImGui::PushStyleColor(ImGuiCol_Separator, IM_COL32(200, 190, 170, 255));
-    // The Contents page's fields and sliders (P6p): ink on a lighter paper.
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(252, 249, 240, 255));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(255, 253, 246, 255));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(255, 255, 255, 255));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrab, IM_COL32(170, 160, 140, 255));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, IM_COL32(140, 130, 110, 255));
-    ImGui::PushStyleColor(ImGuiCol_CheckMark, kInk);
-    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, IM_COL32(150, 185, 235, 160));
-}
-constexpr int kPaperColours = 20;
-
 void Title(const char* text) {
     PushPageFont(PageFace::Bold, kTitleScale);
     ImGui::TextUnformatted(text);
@@ -222,6 +192,14 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
             machine->contents(board.scene()->board().components[*selected].reference).has_value();
     }
     binder_.frame(open, selected, hasContents);
+    // The torn-out pages (P8o): out while the binder is put away; one whose × was clicked goes.
+    for (std::size_t i = 0; i < torn_.size();) {
+        if (torn_[i].draw(manuals, board, design)) {
+            ++i;
+        } else {
+            torn_.erase(torn_.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    }
     if (!open) {
         return;
     }
@@ -345,7 +323,7 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopFont();
-    ImGui::PopStyleColor(kPaperColours);
+    PopPaper();
     if (CaseClose()) {
         open = false;
     }
@@ -397,6 +375,18 @@ void ManualWindows::giveUp(const std::string& fault) {
     ImGui::Spacing();
     ImGui::TextUnformatted("The board can still be repaired.");
     ImGui::PopTextWrapPos();
+}
+
+void ManualWindows::tearOut(std::size_t chip, ImVec2 at, ImVec2 page) {
+    const auto found = std::ranges::find(torn_, chip, &SheetWindow::chip);
+    if (found != torn_.end()) {
+        found->front();
+        return;
+    }
+    // Where the ghost was: its top left, a tab's half width and height from the pointer.
+    const float half = (kTabStrip - kCoverEdge - 2 - kTabSetBack) / 2;
+    torn_.emplace_back(chip, ImVec2{at.x - half, at.y - kTabHeight / 2}, page);
+    torn_.back().front();
 }
 
 std::size_t ManualWindows::tabCount(bool board, bool giveUp) const {
@@ -578,8 +568,12 @@ void ManualWindows::tabs(BoardView& board, bool giveUp) {
     if (dropped && scene) {
         const auto& [from, p] = *dropped;
         const bool off = p.x < at.x || p.y < at.y || p.x >= windowMax.x || p.y >= windowMax.y;
-        if (off) {
-            // Torn out: P8o phase 3.
+        if (off) {  // torn out (P8o): a pinned tab leaves the binder
+            tearOut(from.chip, p,
+                    {w - kSpine - kTabStrip - 32, ImGui::GetWindowHeight() - 2 * kCoverEdge - 20});
+            if (from.sheet) {
+                binder_.unpin(*from.sheet);
+            }
         } else if (!from.sheet) {
             if (drop && drop->box.contains(p.x, p.y)) {
                 binder_.pin(from.chip);

@@ -15,6 +15,7 @@
 #include "ui/contents_page.hpp"
 #include "ui/controls.hpp"
 #include "ui/manual_view.hpp"
+#include "ui/sheet_window.hpp"
 #include "view/binder.hpp"
 
 namespace bw {
@@ -49,6 +50,10 @@ public:
     }
     // --sheets (P8o): `chip`'s page pinned on a tab, before the binder comes out.
     void pin(std::size_t chip) { binder_.pin(chip); }
+    // --sheets REF:out (P8o): `chip`'s page torn out, on the bench's right half.
+    void tearOutAtStart(std::size_t chip) {
+        torn_.emplace_back(chip, std::nullopt, kFirstPage, static_cast<int>(torn_.size()));
+    }
 
 private:
     // The tabs (P8o: the pinned sheets' and the dashed slot among them), dragged and dropped.
@@ -56,6 +61,9 @@ private:
     // How many tabs show: the binder's least height keeps them kMinTabStep apart (P8o).
     std::size_t tabCount(bool board, bool giveUp) const;
     bool slotShown(bool board) const { return board && !binder_.full(); }
+    // A chip's tab dropped off the binder at `at` (P8o): its page torn out there, `page` large; one
+    // already torn out comes to the front.
+    void tearOut(std::size_t chip, ImVec2 at, ImVec2 page);
     void readingSizeKey();
     void giveUp(const std::string& fault);
     void datasheets(const Manuals& manuals, BoardView& board, const LoadedCircuit& design);
@@ -87,6 +95,8 @@ private:
         bool moving = false;
     };
     std::optional<Dragging> dragging_;
+    std::vector<SheetWindow> torn_;  // the torn-out pages (P8o), on the bench while the bench lasts
+    static constexpr ImVec2 kFirstPage{438, 400};  // a torn-out page's at start: a first binder's
     bool faultShown_ = false;   // the Give up page's button pressed: for the bench
     bool faultCopied_ = false;  // its line clicked
 };
