@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "sim/check.hpp"
+
 namespace bw {
 
 std::vector<float> TabTops(std::size_t count, float top, float bottom, float tabHeight,
@@ -17,6 +19,13 @@ std::vector<float> TabTops(std::size_t count, float top, float bottom, float tab
     return tops;
 }
 
+float TabsBottom(std::size_t count, float top, float tabHeight) {
+    if (count == 0) {
+        return top;
+    }
+    return top + kMinTabStep * static_cast<float>(count - 1) + tabHeight;
+}
+
 void Binder::frame(bool out, std::optional<std::size_t> selected, bool hasContents) {
     const BinderPlace before = here();
     if (selected && selected != selected_ && hasContents) {
@@ -26,7 +35,14 @@ void Binder::frame(bool out, std::optional<std::size_t> selected, bool hasConten
     if (comingOut) {
         divider_ = shown_.value_or(Divider::User);
         shown_.reset();
-    } else if (out && selected && selected != selected_) {
+        if (divider_ == Divider::Sheet) {  // --manual sheet: the first pinned one (P8o)
+            if (sheets_.empty()) {
+                divider_ = Divider::User;
+            } else {
+                sheet_ = sheets_.front();
+            }
+        }
+    } else if (out && selected && selected != selected_ && divider_ != Divider::Sheet) {
         divider_ = Divider::Datasheets;
     }
     selected_ = selected;
@@ -37,6 +53,7 @@ void Binder::frame(bool out, std::optional<std::size_t> selected, bool hasConten
 }
 
 void Binder::turn(Divider divider) {
+    Check(divider != Divider::Sheet, "a pinned sheet is opened by openSheet");
     if (divider != divider_) {
         record(here());
         divider_ = divider;
@@ -49,6 +66,8 @@ BinderPlace Binder::here() const {
         return {divider_, selected_};
     case Divider::Contents:
         return {divider_, contents_};
+    case Divider::Sheet:
+        return {divider_, sheet_};
     default:
         return {divider_, std::nullopt};
     }
@@ -72,10 +91,15 @@ std::optional<Binder::Visit> Binder::forward() {
 
 Binder::Visit Binder::go(std::vector<BinderPlace>& from, std::vector<BinderPlace>& to) {
     to.push_back(here());
-    const BinderPlace place = from.back();
+    BinderPlace place = from.back();
     from.pop_back();
+    if (place.divider == Divider::Sheet && !std::ranges::contains(sheets_, place.chip.value())) {
+        place.divider = Divider::Datasheets;  // its tab gone: the chip on Datasheets (P8o)
+    }
     divider_ = place.divider;
-    if (place.divider == Divider::Datasheets) {
+    if (place.divider == Divider::Sheet) {
+        sheet_ = *place.chip;
+    } else if (place.divider == Divider::Datasheets) {
         selected_ = place.chip;
     } else if (place.divider == Divider::Contents) {
         contents_ = place.chip;
@@ -115,6 +139,53 @@ void Binder::openContents(std::size_t component) {
     } else {
         shown_ = Divider::Contents;
     }
+}
+
+bool Binder::pin(std::size_t chip) {
+    const auto found = std::ranges::find(sheets_, chip);
+    if (found == sheets_.end()) {
+        if (full()) {
+            return false;
+        }
+        sheets_.push_back(chip);
+    }
+    if (out_) {
+        openSheet(static_cast<std::size_t>(std::ranges::find(sheets_, chip) - sheets_.begin()));
+    }
+    return true;
+}
+
+void Binder::openSheet(std::size_t index) {
+    const BinderPlace before = here();
+    divider_ = Divider::Sheet;
+    sheet_ = sheets_.at(index);
+    if (here() != before) {
+        record(before);
+    }
+}
+
+void Binder::unpin(std::size_t index) {
+    const std::size_t chip = sheets_.at(index);
+    sheets_.erase(sheets_.begin() + static_cast<std::ptrdiff_t>(index));
+    if (divider_ == Divider::Sheet && sheet_ == chip) {
+        const BinderPlace before = here();
+        divider_ = Divider::Datasheets;
+        record(before);
+    }
+}
+
+void Binder::moveSheet(std::size_t from, std::size_t to) {
+    const std::size_t chip = sheets_.at(from);
+    sheets_.erase(sheets_.begin() + static_cast<std::ptrdiff_t>(from));
+    to = std::min(to, sheets_.size());
+    sheets_.insert(sheets_.begin() + static_cast<std::ptrdiff_t>(to), chip);
+}
+
+std::optional<std::size_t> Binder::sheet() const {
+    if (divider_ == Divider::Sheet) {
+        return sheet_;
+    }
+    return std::nullopt;
 }
 
 }  // namespace bw

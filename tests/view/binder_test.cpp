@@ -287,3 +287,140 @@ TEST_CASE("binder: forward undoes back, a new move clears it", "[binder]") {
     CHECK_FALSE(binder.forward());
     CHECK(binder.back()->place == BinderPlace{Divider::Datasheets, 5});
 }
+
+// P8o: pinned sheets.
+
+namespace {
+
+// Out on Datasheets at `chip`, selected on the Board.
+Binder OnChip(std::size_t chip) {
+    Binder binder;
+    binder.frame(true, std::nullopt);
+    binder.frame(true, chip);
+    return binder;
+}
+
+}  // namespace
+
+TEST_CASE("binder: a pinned sheet opens on its tab", "[binder]") {
+    Binder binder = OnChip(5);
+    REQUIRE(binder.pin(5));
+    CHECK(binder.sheets().size() == 1);
+    CHECK(binder.divider() == Divider::Sheet);
+    CHECK(binder.sheet() == 5);
+    CHECK(binder.here() == BinderPlace{Divider::Sheet, 5});
+    const auto back = binder.back();
+    REQUIRE(back.has_value());
+    CHECK(back->place == BinderPlace{Divider::Datasheets, 5});
+    CHECK_FALSE(binder.sheet().has_value());
+}
+
+TEST_CASE("binder: three at most, a chip once", "[binder]") {
+    Binder binder = OnChip(1);
+    CHECK(binder.pin(1));
+    CHECK(binder.pin(2));
+    CHECK(binder.pin(3));
+    CHECK(binder.full());
+    CHECK_FALSE(binder.pin(4));
+    CHECK(binder.sheet() == 3);
+    CHECK(binder.pin(2));  // already pinned: its tab opened
+    CHECK(binder.sheet() == 2);
+    CHECK(std::vector(binder.sheets().begin(), binder.sheets().end()) ==
+          std::vector<std::size_t>{1, 2, 3});
+}
+
+TEST_CASE("binder: a selection does not turn a pinned sheet", "[binder]") {
+    Binder binder = OnChip(5);
+    binder.pin(5);
+    const bool before = binder.canGoBack();
+    binder.frame(true, 7);  // U7 clicked on the Board
+    CHECK(binder.divider() == Divider::Sheet);
+    CHECK(binder.sheet() == 5);
+    binder.frame(true, std::nullopt);
+    binder.frame(true, 9);
+    CHECK(binder.sheet() == 5);
+    CHECK(binder.canGoBack() == before);
+    binder.turn(Divider::Datasheets);
+    CHECK(binder.here() == BinderPlace{Divider::Datasheets, 9});    // the selection remembered
+    CHECK(binder.back()->place == BinderPlace{Divider::Sheet, 5});  // the selections: no move
+    CHECK(binder.back()->place == BinderPlace{Divider::Datasheets, 5});
+}
+
+TEST_CASE("binder: unpinning the open sheet turns to Datasheets", "[binder]") {
+    Binder binder = OnChip(1);
+    binder.pin(1);
+    binder.pin(2);  // open
+    binder.unpin(0);
+    CHECK(binder.sheet() == 2);  // another one: the open one stays
+    binder.unpin(0);
+    CHECK(binder.sheets().empty());
+    CHECK(binder.here() == BinderPlace{Divider::Datasheets, 1});
+    CHECK(binder.back()->place == BinderPlace{Divider::Datasheets, 2});  // its tab gone
+    CHECK(binder.here() == BinderPlace{Divider::Datasheets, 2});
+}
+
+TEST_CASE("binder: pinned sheets reordered", "[binder]") {
+    Binder binder = OnChip(1);
+    binder.pin(1);
+    binder.pin(2);
+    binder.pin(3);
+    binder.openSheet(0);
+    const auto order = [&] { return std::vector(binder.sheets().begin(), binder.sheets().end()); };
+    binder.moveSheet(0, 2);
+    CHECK(order() == std::vector<std::size_t>{2, 3, 1});
+    CHECK(binder.sheet() == 1);  // the open one stays open
+    binder.moveSheet(2, 0);
+    CHECK(order() == std::vector<std::size_t>{1, 2, 3});
+    binder.moveSheet(1, 1);
+    CHECK(order() == std::vector<std::size_t>{1, 2, 3});
+}
+
+TEST_CASE("binder: back to a pinned sheet, and to one unpinned", "[binder]") {
+    Binder binder = OnChip(1);
+    binder.pin(1);
+    binder.pin(2);
+    binder.scrolled({Divider::Sheet, 1}, 300);
+    binder.openSheet(0);
+    binder.scrolled({Divider::Sheet, 1}, 640);
+    binder.turn(Divider::Service);
+    auto back = binder.back();
+    REQUIRE(back.has_value());
+    CHECK(back->place == BinderPlace{Divider::Sheet, 1});
+    CHECK(back->scroll == 640);  // its own scroll, not Datasheets'
+    CHECK(binder.sheet() == 1);
+    back = binder.back();
+    CHECK(back->place == BinderPlace{Divider::Sheet, 2});
+    binder.unpin(0);   // U1's tab gone while on U2
+    binder.forward();  // to U1: no tab, so Datasheets at U1
+    CHECK(binder.here() == BinderPlace{Divider::Datasheets, 1});
+}
+
+TEST_CASE("binder: pinned while away is no move", "[binder]") {
+    Binder binder;
+    CHECK(binder.pin(4));  // --sheets U4,U6 before the first frame
+    CHECK(binder.pin(6));
+    CHECK_FALSE(binder.sheet().has_value());
+    binder.show(Divider::Sheet);
+    binder.frame(true, std::nullopt);
+    CHECK(binder.here() == BinderPlace{Divider::Sheet, 4});
+    CHECK_FALSE(binder.canGoBack());
+    Binder none;
+    none.show(Divider::Sheet);  // no pinned one: the User Manual
+    none.frame(true, std::nullopt);
+    CHECK(none.divider() == Divider::User);
+}
+
+TEST_CASE("binder: nine tabs 40 px apart at the least height", "[binder]") {
+    const float bottom = TabsBottom(9, 30, 44);
+    CHECK(bottom == 30 + 8 * 40 + 44);
+    const std::vector<float> tops = TabTops(9, 30, bottom, 44, 50);
+    REQUIRE(tops.size() == 9);
+    CHECK(tops.back() + 44 <= bottom + 0.01f);
+    for (std::size_t i = 1; i < tops.size(); ++i) {
+        CHECK(tops[i] - tops[i - 1] >= kMinTabStep - 0.01f);
+    }
+    // Six need less than the binder's least (350 px tall, its bottom 300): unchanged.
+    CHECK(TabsBottom(6, 30, 44) < 350 - 50);
+    CHECK(TabsBottom(1, 30, 44) == 74);
+    CHECK(TabsBottom(0, 30, 44) == 30);
+}

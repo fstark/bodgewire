@@ -79,6 +79,8 @@ const char* PageId(Divider divider) {
         return "page contents";
     case Divider::GiveUp:
         return "page give up";
+    case Divider::Sheet:
+        return "page sheet";
     }
     return "page";
 }
@@ -260,6 +262,8 @@ void ManualWindows::draw(bool& open, const Manuals& manuals, BoardView& board,
             if (fault != nullptr) {
                 giveUp(*fault);
             }
+            break;
+        case Divider::Sheet:  // P8o: drawn from phase 2
             break;
         case Divider::Repairs:
             Title("Repairs");
